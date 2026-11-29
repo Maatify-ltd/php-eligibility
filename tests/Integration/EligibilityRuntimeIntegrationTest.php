@@ -33,6 +33,7 @@ use PHPUnit\Framework\TestCase;
 use Maatify\PhpPersistence\Pagination\Criteria\PageRequest;
 use Maatify\PhpPersistence\Transaction\Repository\PdoSavepointTransactionRunner;
 use PDO;
+use PDOException;
 
 final class EligibilityRuntimeIntegrationTest extends TestCase
 {
@@ -410,6 +411,50 @@ final class EligibilityRuntimeIntegrationTest extends TestCase
             if ($otherConnection->inTransaction()) {
                 $otherConnection->rollBack();
             }
+        }
+    }
+
+    #[Test]
+    public function driverFailureRollsBackReplacementWithoutSettlingTheHostTransaction(): void
+    {
+        $subject = new Subject('product', '150');
+        $identity = new RuleIdentity('product', '150', 'country', 'EG');
+        $observer = IntegrationDatabase::connect();
+        $this->management->createRule(new CreateRuleCommand($subject, 'country', 'EG', RuleEffectEnum::ALLOW));
+        $this->pdo->exec(
+            'ALTER TABLE maa_eligibility_rules ADD CONSTRAINT eligibility_test_fail_insert '
+            . "CHECK (dimension_value <> 'SA')",
+        );
+
+        try {
+            $this->pdo->beginTransaction();
+            $this->insertHostPriorWork();
+
+            try {
+                $this->management->replaceDimensionRules($this->replacement(
+                    $subject,
+                    new DesiredRule('EG', RuleEffectEnum::DENY),
+                    new DesiredRule('SA', RuleEffectEnum::ALLOW),
+                ));
+                self::fail('Expected the database to reject the replacement insert.');
+            } catch (PDOException $failure) {
+                self::assertStringContainsString('eligibility_test_fail_insert', $failure->getMessage());
+            }
+
+            self::assertTrue($this->pdo->inTransaction());
+            self::assertSame(RuleEffectEnum::ALLOW, $this->management->inspectRule($identity)->effect);
+            self::assertSame(['total' => 1, 'active' => 1, 'inactive' => 0], $this->stateCounts($subject, 'country'));
+            self::assertSame(1, $this->countHostPriorWork($this->pdo));
+            self::assertSame(0, $this->countHostPriorWork($observer));
+
+            $this->pdo->commit();
+            self::assertSame(1, $this->countHostPriorWork($observer));
+            self::assertSame(0, $this->countRows($observer, $subject, 'country', 'SA', 'active'));
+        } finally {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            $this->pdo->exec('ALTER TABLE maa_eligibility_rules DROP CONSTRAINT eligibility_test_fail_insert');
         }
     }
 

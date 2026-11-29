@@ -89,17 +89,20 @@ for the documentation shipped with the published release.
 
 ## Requirements
 
+These requirements describe the development checkout. See [Installation](#installation)
+for the dependency versions of published releases.
+
 | Requirement | Constraint |
 |---|---|
 | PHP | `8.4.27+` on PHP 8.4 or `8.5.12+` on PHP 8.5 |
 | PHP extensions | `ext-pdo`, `ext-pdo_mysql`, `ext-pcre` |
-| Runtime packages | `maatify/exceptions` (`^1.0`), `maatify/php-persistence` (`1.0.0-rc.1`) |
+| Runtime packages | `maatify/exceptions` (`^1.0`), `maatify/php-persistence` (`^1.0`) |
 | Database | MySQL-compatible database-server semantics through direct PDO (capability-based; no minimum product version is declared — see [Persistence and Schema](#persistence-and-schema)) |
 
-Published Eligibility `1.0.0-rc.3` uses `maatify/php-persistence 1.0.0-rc.1` for
-`SavepointTransactionRunnerInterface` and `PdoSavepointTransactionRunner`.
-Eligibility delegates transaction ownership, operation-local savepoints,
-cleanup, and original-`Throwable` preservation to that shared API.
+Eligibility uses the shared `SavepointTransactionRunnerInterface` and
+`PdoSavepointTransactionRunner` for transaction ownership, operation-local
+savepoints, cleanup, and preservation of the original `Throwable`. Published
+Eligibility `1.0.0-rc.3` uses Persistence `1.0.0-rc.1`.
 
 The database contract requires transactional InnoDB-style package-owned table
 behavior, binary-safe exact-value storage/comparison, the bounded indexed-key
@@ -122,14 +125,18 @@ and its PHP `^8.4` requirements.
 
 ### Development access
 
-For development access only, use a local checkout of the development branch through a Composer path repository. The checkout examples
-below use the new shared Persistence API. From your consumer project:
+For development access, use a local checkout through a Composer path repository.
+Choose a revision that requires Stable Persistence. If your project already
+uses Eligibility RC.3, follow the
+[upgrade notes](docs/guides/USAGE_GUIDE.md#upgrading-from-eligibility-rc3)
+before resolving the checkout.
 
 ```bash
 git clone https://github.com/Maatify-ltd/php-eligibility.git .tools/php-eligibility
 # Check out the development revision you want to test.
 composer config repositories.php-eligibility '{"type":"path","url":".tools/php-eligibility","options":{"symlink":true,"versions":{"maatify/php-eligibility":"dev-local"}}}'
-composer require maatify/php-eligibility:dev-local maatify/php-persistence:1.0.0-rc.1@RC
+composer require maatify/php-eligibility:dev-local --with-all-dependencies
+composer show maatify/php-persistence
 ```
 
 The `dev-local` identity comes from the path repository configuration. For developing the library itself (running the full local parity suite),

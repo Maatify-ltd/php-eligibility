@@ -2,11 +2,14 @@
 
 ## Status
 
-This document owns the RC.3 target’s public behavior and complete Public Runtime
-API inventory. It includes the new shared Persistence RC trial. For published
-`v1.0.0-rc.2`, use the [reference at that tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/ELIGIBILITY_PACKAGE_REFERENCE.md).
+This document defines the current checkout's public behavior and complete Public
+Runtime API inventory. References to RC.3 below identify the behavior carried
+forward from that release. The [Persistence dependency section](#persistence-dependency-and-transaction-ownership)
+records the checkout's transition to Stable Persistence. For published release
+contracts, see the references at the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.3/ELIGIBILITY_PACKAGE_REFERENCE.md)
+and the [RC.2 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/ELIGIBILITY_PACKAGE_REFERENCE.md).
 
-The RC.3 implementation MUST conform to the boundaries, invariants, decision semantics, lifecycle rules, ordering rules, and operational contracts defined here. Changes to these semantics require an explicit documentation decision before implementation changes are accepted.
+The implementation MUST conform to the boundaries, invariants, decision semantics, lifecycle rules, ordering rules, and operational contracts defined here. Changes to these semantics require an explicit documentation decision before implementation changes are accepted.
 
 This document freezes externally observable behavior without prematurely freezing internal class names, table names, column names, indexes, or framework-specific wiring.
 
@@ -843,7 +846,7 @@ The operation MUST be atomic from the caller's perspective and preserve Rule nat
 
 This prevents every Host from implementing its own unsafe `delete all then insert` synchronization routine while preserving the canonical reversible lifecycle.
 
-The package MUST coordinate correctly with an existing Host transaction when the Host composes Eligibility mutation with a larger domain operation. Eligibility delegates generic transaction/savepoint mechanics to the shared `maatify/php-persistence` RC API through `SavepointTransactionRunnerInterface`; the command/mutation adapters and runner MUST use the same PDO connection. The transaction participation contract is:
+The package MUST coordinate correctly with an existing Host transaction when the Host composes Eligibility mutation with a larger domain operation. Eligibility delegates generic transaction/savepoint mechanics to the shared `maatify/php-persistence` API through `SavepointTransactionRunnerInterface`; the command/mutation adapters and runner MUST use the same PDO connection. The transaction participation contract is:
 
 - when no transaction is active on the shared runner's PDO boundary, `PdoSavepointTransactionRunner` owns the transaction for this multi-step operation: it begins the transaction, commits only after the complete replacement succeeds, and rolls back only while that transaction remains active;
 - when an outer Host transaction is already active on the same PDO boundary, the shared runner uses an operation-local savepoint and MUST NOT commit or fully roll back the Host transaction; the Host owns the outer commit/rollback;
@@ -1254,10 +1257,22 @@ The Host owns:
 
 ## Persistence dependency and transaction ownership
 
-The [checkout trial](docs/decisions/DEC-006-persistence-rc-trial.md) requires `maatify/php-persistence 1.0.0-rc.1` for
-`SavepointTransactionRunnerInterface` and `PdoSavepointTransactionRunner`.
-Eligibility uses that shared runner for replacement and cleanup; it does not
-implement a local generic transaction or savepoint engine.
+The checkout requires `maatify/php-persistence ^1.0` under
+[DEC-008](docs/decisions/DEC-008-stable-persistence-adoption.md).
+`SavepointTransactionRunnerInterface` and `PdoSavepointTransactionRunner` remain
+the shared transaction boundary for replacement and cleanup. Eligibility owns
+mutation orchestration and Subject coordination locks.
+
+Both paginated management reads continue to return the shared `PageResultDTO`.
+Stable Persistence exposes `Asc` and `Desc` as the case names of the shared
+`SortDirectionEnum`. The `ASC` and `DESC` constants resolve to those cases.
+The backing strings and pagination JSON representation carry forward. PHP
+native serialization contains the case name, so Stable Persistence cannot
+deserialize RC.3 page results stored using the old case names. Direct
+`PageResultDTO` construction now rejects a `sortBy` identifier with a trailing
+line feed. Eligibility-generated identifiers remain canonical. See the
+[upgrade notes](docs/guides/USAGE_GUIDE.md#upgrading-from-eligibility-rc3)
+for Composer and cache migration.
 
 ## Consumer workflow and integration boundary
 
@@ -1285,8 +1300,8 @@ The Consumer Verification Harness required by the adopted Testing and CI Standar
 
 ## Public Runtime API inventory
 
-This inventory records the public Runtime API currently implemented in the RC.3
-source tree. The entries below describe the current code and capabilities.
+This inventory records the public Runtime API currently implemented in the
+checkout. The entries below describe the current code and capabilities.
 The source history is preserved in Git and the release history, not in this
 current API taxonomy. The current inventory covers the model, commands, query contracts, typed
 results, service boundaries, semantic exceptions, concrete runtime services,
