@@ -2,10 +2,11 @@
 
 ## Status
 
-This document defines the current checkout's public behavior and complete Public
-Runtime API inventory. References to RC.3 below identify the behavior carried
-forward from that release. The [Persistence dependency section](#persistence-dependency-and-transaction-ownership)
-records the checkout's transition to Stable Persistence. For published release
+This document defines the public behavior and complete Public Runtime API
+inventory of the `1.0.0-rc.4` target, unpublished at qualification. References
+to RC.3 below identify the behavior carried forward from that release. The
+[Persistence dependency section](#persistence-dependency-and-transaction-ownership)
+records the target's transition to Stable Persistence. For published release
 contracts, see the references at the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.3/ELIGIBILITY_PACKAGE_REFERENCE.md)
 and the [RC.2 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/ELIGIBILITY_PACKAGE_REFERENCE.md).
 
@@ -1266,7 +1267,7 @@ The Host owns:
 
 ## Persistence dependency and transaction ownership
 
-The checkout requires `maatify/php-persistence ^1.0` under
+The `1.0.0-rc.4` target requires `maatify/php-persistence ^1.0` under
 [DEC-008](docs/decisions/DEC-008-stable-persistence-adoption.md).
 `SavepointTransactionRunnerInterface` and `PdoSavepointTransactionRunner` remain
 the shared transaction boundary for replacement and cleanup. Eligibility owns
@@ -1309,8 +1310,8 @@ The Consumer Verification Harness required by the adopted Testing and CI Standar
 
 ## Public Runtime API inventory
 
-This inventory records the public Runtime API currently implemented in the
-checkout. The entries below describe the current code and capabilities.
+This inventory records the public Runtime API implemented in the
+`1.0.0-rc.4` target. The entries below describe the current code and capabilities.
 The source history is preserved in Git and the release history, not in this
 current API taxonomy. The current inventory covers the model, commands, query contracts, typed
 results, service boundaries, semantic exceptions, concrete runtime services,

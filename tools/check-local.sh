@@ -8,9 +8,13 @@ set -euo pipefail
 # the Composer capability used by the authoritative CI quality gate, but it does
 # not resolve either the latest-compatible or lowest-supported dependency matrix.
 #
-#   composer validate, Composer policy contract, optimized strict autoload,
-#   platform requirements, PHP syntax lint, PHPStan level max, PER-CS style, whitespace check,
-#   Composer security audit, workflow lint, Unit suite, Golden suite.
+#   composer validate, Composer policy contract, release archive structure,
+#   optimized strict autoload, platform requirements, PHP syntax lint, PHPStan
+#   level max, PER-CS style, whitespace check, Composer security audit,
+#   workflow lint, Unit suite, Golden suite.
+#
+# Release Artifact Verification needs an explicit target and commit; run
+# tools/check-release-archives.sh --rav <exact-version> <full-commit-sha>.
 #
 # Before running, verify Composer 2.10.x and resolve the latest-compatible
 # development dependencies once:
@@ -62,6 +66,7 @@ run_step "Composer 2.10 capability" require_composer_210
 run_step "Composer validation" composer validate --strict
 run_step "Composer policy contract" composer check:composer-policy
 run_step "Composer PHP constraint boundaries" tools/check-composer-php-boundaries.sh
+run_step "Git and Composer release archives" tools/check-release-archives.sh
 run_step "Optimized strict PSR-4 autoload" composer dump-autoload --optimize --strict-psr
 run_step "Platform requirements" composer check-platform-reqs
 run_step "PHPStan level max" composer analyse

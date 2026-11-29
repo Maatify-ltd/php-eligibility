@@ -21,7 +21,7 @@ defines the meaning of Subject types and Context dimensions, wires the package's
 PDO adapters, manages the package-owned schema, and maps the typed result to its
 own API or UI behavior.
 
-This guide describes the development checkout with Stable Persistence. For
+This guide describes the `1.0.0-rc.4` target with Stable Persistence. For
 installed releases, see the guides at the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.3/docs/guides/USAGE_GUIDE.md)
 and the [RC.2 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/docs/guides/USAGE_GUIDE.md).
 
@@ -56,8 +56,8 @@ connection for every Eligibility adapter and the shared transaction runner.
 ## Upgrading from Eligibility RC.3
 
 Published Eligibility RC.3 pins `maatify/php-persistence 1.0.0-rc.1`. The
-checkout requires Stable Persistence `^1.0`. Prepare for any cached page
-migration described below before updating your installed dependencies.
+`1.0.0-rc.4` target requires Stable Persistence `^1.0`. Prepare for any cached
+page migration described below before updating your installed dependencies.
 
 1. If Persistence is only a transitive dependency, remove its explicit RC.1
    entry from your Composer root with
@@ -65,7 +65,9 @@ migration described below before updating your installed dependencies.
    directly requires Persistence, set a compatible Stable constraint with
    `composer require 'maatify/php-persistence:^1.0' --no-update`.
 2. Resolve Eligibility and its dependencies together with
-   `--with-all-dependencies` so Composer can replace the locked RC.1.
+   `--with-all-dependencies` so Composer can replace the locked RC.1. After
+   `1.0.0-rc.4` is published, run
+   `composer require maatify/php-eligibility:1.0.0-rc.4@RC --with-all-dependencies`.
    For a checkout, configure the path repository described in
    [Development access](../../README.md#development-access), then run
    `composer require maatify/php-eligibility:dev-local --with-all-dependencies`.

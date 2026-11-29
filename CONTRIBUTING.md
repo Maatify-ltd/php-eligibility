@@ -132,9 +132,32 @@ Report suspected vulnerabilities privately via the
 channel described in [SECURITY.md](SECURITY.md). Do not file them as public
 issues.
 
-Run `tools/check-composer-php-boundaries.sh` to check the PHP constraint using Composer.
-Run `tools/check-release-archives.sh <commit>` from a Git checkout to inspect both
-release archives for that commit. With no argument, the command uses `HEAD`.
-For pre-publication RC.3 qualification, run
-`tools/check-release-archives.sh --qualify-rc3 <commit>` to verify the release
-presentation, including the undated CHANGELOG heading.
+## Release verification
+
+Run these commands from a Git checkout. CI runs the same commands in the
+`Composer contract` job of `ci-quality`.
+
+- `tools/check-composer-php-boundaries.sh` checks the PHP constraint using
+  Composer.
+- `tools/check-release-archives.sh [commit]` builds the Git and Composer
+  archives of the commit (default `HEAD`). It requires the release-facing
+  files, rejects development files, requires the same file list from both
+  producers, and compares every archived file with the commit's blob.
+- `tools/check-release-archives.sh --rav <exact-version> <full-commit-sha>` is
+  Release Artifact Verification. It adds the Composer manifest and release
+  presentation checks in `tools/release-artifact-policy.php`: the README
+  target identity and exact install command, consumer-document install
+  commands and links, the undated CHANGELOG target section, and the SECURITY
+  release-candidate wording. CI passes the target configured as `RAV_TARGET`
+  in `.github/workflows/ci-quality.yml` and the checked-out commit. Claims
+  whose truth depends on context still need the semantic review recorded with
+  the qualification evidence.
+- `tools/simulate-candidate-install.sh <exact-version> <full-commit-sha>`
+  installs the commit's archive as the exact target from a fresh Composer root
+  with default stability and isolated Composer home and cache. It requires
+  network access to Packagist and proves that every runtime dependency
+  resolves to a Stable release. It is not Published Artifact Verification.
+
+The RC.3 qualification and published artifact verification are recorded in
+[#42](https://github.com/Maatify-ltd/php-eligibility/pull/42) for tag
+`v1.0.0-rc.3`. This repository does not retain a historical RC.3 archive check.

@@ -9,8 +9,8 @@
 </picture>
 
 **Package status:**<br>
-[![Release state](https://img.shields.io/badge/Status-Release%20Candidate-orange)](#status)
-[![Version](https://img.shields.io/badge/Version-1.0.0--rc.3-orange)](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.3)
+[![Release state](https://img.shields.io/badge/Status-RC%20Preparation-orange)](#status)
+[![Version](https://img.shields.io/badge/Target-1.0.0--rc.4-orange)](#status)
 [![PHP](https://img.shields.io/badge/PHP-8.4.27%2B%20%2F%208.5.12%2B-8892BF)](composer.json)
 [![License](https://img.shields.io/badge/License-proprietary-lightgrey)](LICENSE)
 [![PHPStan](https://img.shields.io/badge/PHPStan-level%20max-success)](https://github.com/Maatify-ltd/php-eligibility/actions/workflows/ci-quality.yml)
@@ -20,7 +20,6 @@
 [![Monthly Downloads](https://img.shields.io/packagist/dm/maatify/php-eligibility?label=Monthly%20Downloads)](https://packagist.org/packages/maatify/php-eligibility)
 [![Total Downloads](https://img.shields.io/packagist/dt/maatify/php-eligibility?label=Total%20Downloads)](https://packagist.org/packages/maatify/php-eligibility)
 [![Maatify Ecosystem](https://img.shields.io/badge/Maatify-Ecosystem-blueviolet)](https://github.com/Maatify-ltd)
-[![Install](https://img.shields.io/badge/Install-1.0.0--rc.3-blue)](#installation)
 
 **Documentation:**<br>
 [![Changelog](https://img.shields.io/badge/Changelog-View-blue)](CHANGELOG.md)
@@ -53,14 +52,16 @@ The package knows external identities only. It does not know the database
 model, lifecycle, or implementation of the domains that own those identities.
 
 The [Package Reference](ELIGIBILITY_PACKAGE_REFERENCE.md) documents the
-current API. See the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.3)
-for the documentation shipped with the published release.
+`1.0.0-rc.4` target. See the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.3)
+for the documentation shipped with the published RC.3 release.
 
 ## Status
 
-- **Published RC:** [`v1.0.0-rc.3` on Packagist](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.3).
-- **Published Stable:** None.
-- **Published artifact verification:** [PASS on `bb1dec9`](https://github.com/Maatify-ltd/php-eligibility/pull/42#issuecomment-6886363943).
+- **Release artifact target:** `1.0.0-rc.4` (Release Candidate).
+- **Publication state at qualification:** `1.0.0-rc.4` unpublished.
+- **Published RC at qualification:** [`v1.0.0-rc.3` on Packagist](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.3) ([published artifact verification](https://github.com/Maatify-ltd/php-eligibility/pull/42#issuecomment-6886363943)).
+- **Published Stable at qualification:** None.
+- **Persistence:** The target requires Stable `maatify/php-persistence ^1.0`.
 
 ## Key Features
 
@@ -89,12 +90,13 @@ for the documentation shipped with the published release.
 
 ## Requirements
 
-These requirements describe the development checkout. See [Installation](#installation)
+These requirements describe the `1.0.0-rc.4` target. See [Installation](#installation)
 for the dependency versions of published releases.
 
 | Requirement | Constraint |
 |---|---|
-| PHP | `8.4.27+` on PHP 8.4 or `8.5.12+` on PHP 8.5 |
+| PHP (Composer range) | `>=8.4.27 <8.5.0 \|\| >=8.5.12 <8.6.0` |
+| PHP (verified minors) | PHP 8.4 and PHP 8.5, each on a Stable patch at or above its floor in CI |
 | PHP extensions | `ext-pdo`, `ext-pdo_mysql`, `ext-pcre` |
 | Runtime packages | `maatify/exceptions` (`^1.0`), `maatify/php-persistence` (`^1.0`) |
 | Database | MySQL-compatible database-server semantics through direct PDO (capability-based; no minimum product version is declared — see [Persistence and Schema](#persistence-and-schema)) |
@@ -102,7 +104,8 @@ for the dependency versions of published releases.
 Eligibility uses the shared `SavepointTransactionRunnerInterface` and
 `PdoSavepointTransactionRunner` for transaction ownership, operation-local
 savepoints, cleanup, and preservation of the original `Throwable`. Published
-Eligibility `1.0.0-rc.3` uses Persistence `1.0.0-rc.1`.
+Eligibility `1.0.0-rc.3` uses Persistence `1.0.0-rc.1`; the `1.0.0-rc.4`
+target uses Stable Persistence `^1.0`.
 
 The database contract requires transactional InnoDB-style package-owned table
 behavior, binary-safe exact-value storage/comparison, the bounded indexed-key
@@ -113,15 +116,21 @@ executed MariaDB verification.
 
 ## Installation
 
-Install `1.0.0-rc.3` from Packagist. The root project explicitly allows the
-Persistence RC while keeping Composer's default minimum stability.
+After `1.0.0-rc.4` is published, install the exact target from Packagist.
+Until then the command does not resolve. The root project keeps Composer's
+default minimum stability, and Persistence resolves to a Stable `1.x` release
+without an extra root requirement.
 
 ```bash
-composer require maatify/php-eligibility:1.0.0-rc.3@RC maatify/php-persistence:1.0.0-rc.1@RC
+composer require maatify/php-eligibility:1.0.0-rc.4@RC
 ```
 
-For RC.2, use the [published RC.2 guide](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.2)
-and its PHP `^8.4` requirements.
+Projects on RC.3 must remove or update the explicit root pin to Persistence
+`1.0.0-rc.1@RC` first; see the
+[upgrade notes](docs/guides/USAGE_GUIDE.md#upgrading-from-eligibility-rc3).
+For RC.3 and RC.2, use the guides at the
+[RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.3) and the
+[RC.2 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.2).
 
 ### Development access
 
