@@ -64,9 +64,8 @@ run_step "Composer policy contract" composer check:composer-policy
 run_step "Composer PHP constraint boundaries" tools/check-composer-php-boundaries.sh
 run_step "Optimized strict PSR-4 autoload" composer dump-autoload --optimize --strict-psr
 run_step "Platform requirements" composer check-platform-reqs
-run_step "PHP syntax lint" php tools/php-lint.php
 run_step "PHPStan level max" composer analyse
-run_step "PER-CS 3.1 style check" composer check:style
+run_step "PHP syntax and PER-CS 3.1 style check" composer check:style
 run_step "Whitespace check" tools/check-whitespace.sh
 run_step "Composer security audit" composer audit --no-interaction --abandoned=fail
 run_step "Workflow lint" tools/lint-workflows.sh

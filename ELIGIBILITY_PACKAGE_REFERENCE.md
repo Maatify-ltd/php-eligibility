@@ -912,6 +912,15 @@ The exception ownership contract required by the adopted package standards is:
 - any `PDOException` or `Throwable` not explicitly classified by such evidence MUST propagate unchanged. Blind catch-all wrapping is forbidden. When a semantic wrapper is used, it MUST preserve the original throwable as `previous` where supported;
 - repository and read operations MUST never swallow storage failures, and service orchestration MUST allow these exceptions to propagate rather than hiding them.
 
+The caller retains control of `PDO::ATTR_ERRMODE`. When PDO throws, the
+package preserves the original failure at its direct PDO boundary. When
+`PDO::ERRMODE_SILENT` or `PDO::ERRMODE_WARNING` reports a statement failure
+without throwing, the direct adapters surface a `PDOException` carrying
+the driver's `errorInfo`. The command adapter applies the same documented
+typed-conflict mapping. A failed operation cannot report success, an empty
+result, or a missing Rule. The connection's error mode and ownership of any
+Host outer transaction stay with the caller.
+
 Named exception classes and constructor contracts are recorded in the current Public Runtime API inventory; the marker name, shared hierarchy ownership, semantic-conversion boundary, and propagation behavior above are frozen for RC.3.
 
 Public/domain contracts MUST remain typed and MUST NOT use associative arrays as their API model.

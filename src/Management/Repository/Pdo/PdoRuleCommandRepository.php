@@ -53,7 +53,7 @@ final class PdoRuleCommandRepository implements
         $dimensionKey = CanonicalString::validateDimensionKey($command->dimensionKey);
         $dimensionValue = CanonicalString::validateDimensionValue($command->dimensionValue);
 
-        $statement = $this->pdo->prepare(
+        $statement = $this->prepareStatement(
             'INSERT INTO `' . self::TABLE . '` '
             . '(`subject_type`, `subject_id`, `dimension_key`, `dimension_value`, `effect`, `lifecycle`) '
             . 'VALUES (?, ?, ?, ?, ?, ?)',
@@ -133,7 +133,7 @@ final class PdoRuleCommandRepository implements
     /** Deletes all persisted Rules for the Subject; transaction ownership remains with the service. */
     public function cleanupSubject(CleanupSubjectCommand $command): void
     {
-        $statement = $this->pdo->prepare(
+        $statement = $this->prepareStatement(
             'DELETE FROM `' . self::TABLE . '` WHERE `subject_type` = ? AND `subject_id` = ?',
         );
         $this->executeMutation($statement, [
@@ -145,7 +145,7 @@ final class PdoRuleCommandRepository implements
     /** Creates or retains the package-owned Subject coordination row for the caller's transaction. */
     public function lockSubjectForMutation(Subject $subject): void
     {
-        $statement = $this->pdo->prepare(
+        $statement = $this->prepareStatement(
             'INSERT INTO `' . self::SUBJECT_LOCK_TABLE . '` '
             . '(`subject_type`, `subject_id`) VALUES (?, ?) '
             . 'ON DUPLICATE KEY UPDATE `id` = `id`',
@@ -182,7 +182,7 @@ final class PdoRuleCommandRepository implements
     /** Removes coordination metadata after Subject cleanup has completed successfully. */
     public function deleteSubjectCoordination(Subject $subject): void
     {
-        $statement = $this->pdo->prepare(
+        $statement = $this->prepareStatement(
             'DELETE FROM `' . self::SUBJECT_LOCK_TABLE . '` WHERE `subject_type` = ? AND `subject_id` = ?',
         );
         $this->executeMutation($statement, [
@@ -215,7 +215,7 @@ final class PdoRuleCommandRepository implements
     /** @param list<string|int> $parameters */
     private function updateAndCheckIdentity(string $sql, array $parameters, RuleIdentity $identity): bool
     {
-        $statement = $this->pdo->prepare($sql);
+        $statement = $this->prepareStatement($sql);
         $this->executeMutation($statement, $parameters);
 
         if ($statement->rowCount() > 0) {

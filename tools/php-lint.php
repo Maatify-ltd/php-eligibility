@@ -16,14 +16,10 @@ declare(strict_types=1);
 
 $roots = array_slice($argv ?? [], 1);
 if ($roots === []) {
-    $roots = [
-        __DIR__ . '/../src',
-        __DIR__ . '/../tests',
-        __DIR__ . '/../examples',
-        __DIR__ . '/../consumer-harness',
-        __DIR__,
-        __DIR__ . '/../.php-cs-fixer.dist.php',
-    ];
+    /** @var list<string> $directories */
+    $directories = require __DIR__ . '/php-source-directories.php';
+    $roots = array_map(static fn(string $directory): string => __DIR__ . '/../' . $directory, $directories);
+    $roots[] = __DIR__ . '/../.php-cs-fixer.dist.php';
 }
 
 $discovered = 0;
@@ -57,6 +53,22 @@ foreach ($roots as $root) {
 
         if ($exitCode !== 0) {
             $failures[] = $file->getPathname() . PHP_EOL . implode(PHP_EOL, $output);
+            continue;
+        }
+
+        // PHP 8.4 rejects pipes in the native lint. Keep that source boundary
+        // for developers running the same check with PHP 8.5.
+        $source = file_get_contents($file->getPathname());
+        if ($source === false) {
+            $failures[] = $file->getPathname() . ': could not read the PHP source.';
+            continue;
+        }
+
+        foreach (token_get_all($source) as $token) {
+            if (is_array($token) && token_name($token[0]) === 'T_PIPE') {
+                $failures[] = sprintf('%s:%d: pipe operators require PHP 8.5. Eligibility source must parse on PHP 8.4.', $file->getPathname(), $token[2]);
+                break;
+            }
         }
     }
 }
