@@ -99,7 +99,8 @@ final class PdoRuleRepositoryIntegrationTest extends TestCase
             }
         }
 
-        self::assertSame('bigint unsigned', $columnTypes['id'] ?? null);
+        // MariaDB includes the display width for the same unsigned BIGINT.
+        self::assertMatchesRegularExpression('/\Abigint(?:\(20\))? unsigned\z/', $columnTypes['id'] ?? '');
         self::assertSame('varbinary(64)', $columnTypes['subject_type'] ?? null);
         self::assertSame('varbinary(191)', $columnTypes['subject_id'] ?? null);
         self::assertSame('varbinary(64)', $columnTypes['dimension_key'] ?? null);
