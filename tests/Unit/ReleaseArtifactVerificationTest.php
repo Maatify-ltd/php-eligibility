@@ -44,7 +44,7 @@ final class ReleaseArtifactVerificationTest extends TestCase
         }
 
         self::assertTrue(mkdir($this->repository . '/tools'));
-        foreach (['check-release-archives.sh', 'release-artifact-policy.php'] as $tool) {
+        foreach (['check-release-archives.sh', 'release-archive-inventory.php', 'release-artifact-policy.php'] as $tool) {
             $source = __DIR__ . '/../../tools/' . $tool;
             $copy = $this->repository . '/tools/' . $tool;
             self::assertTrue(copy($source, $copy));
@@ -91,6 +91,21 @@ final class ReleaseArtifactVerificationTest extends TestCase
     }
 
     #[Test]
+    public function keepsTheExecutableModeOfADistributedFile(): void
+    {
+        $this->write('bin/run', "#!/bin/sh\necho run\n");
+        self::assertTrue(chmod($this->repository . '/bin/run', 0o755));
+        $sha = $this->commit('Executable distributed file');
+        self::assertStringStartsWith('100755 ', $this->git('ls-tree', $sha, 'bin/run'));
+
+        [$exitCode, $output] = $this->verify('--rav', $this->target, $sha);
+
+        self::assertSame(0, $exitCode, $output);
+        self::assertStringContainsString(sprintf('composer archive PASS for %s (17 files, 2 runtime files)', $sha), $output);
+        $this->assertCleanedUp();
+    }
+
+    #[Test]
     public function structuralModeDoesNotApplyTheTargetPresentation(): void
     {
         $this->write('README.md', "# No target identity\n");
@@ -106,10 +121,11 @@ final class ReleaseArtifactVerificationTest extends TestCase
 
     /**
      * @param array<string, array{string, string}> $edits Replacements keyed by path.
+     * @param array<string, string> $files New files keyed by path.
      */
     #[Test]
     #[DataProvider('invalidQualificationStates')]
-    public function rejectsAByteIdenticalArtifactWithAnInvalidQualificationState(array $edits, string $violation): void
+    public function rejectsAByteIdenticalArtifactWithAnInvalidQualificationState(array $edits, array $files, string $violation): void
     {
         foreach ($edits as $path => [$search, $replace]) {
             $contents = $this->read($path);
@@ -117,24 +133,40 @@ final class ReleaseArtifactVerificationTest extends TestCase
             $this->write($path, str_replace($search, $replace, $contents));
         }
 
+        foreach ($files as $path => $contents) {
+            $this->write($path, $contents);
+        }
+
         $sha = $this->commit('Invalid qualification state');
         [$exitCode, $output] = $this->verify('--rav', $this->target, $sha);
 
         self::assertSame(1, $exitCode, $output);
-        self::assertStringContainsString(sprintf('git archive PASS for %s', $sha), $output);
         self::assertStringContainsString($violation, $output);
-        self::assertStringNotContainsString('RAV PASS', $output);
+        self::assertStringNotContainsString('Release Artifact Verification PASS', $output);
+        if (str_starts_with($violation, 'prohibited distribution path:')) {
+            // The inventory fails closed before any archive is built.
+            self::assertStringNotContainsString('archived files equal their blobs', $output);
+        } elseif (preg_match('/\Amissing from (git|composer) archive: /', $violation, $producer) === 1) {
+            // Every remaining archived file still equals its blob; only the file set is wrong.
+            self::assertMatchesRegularExpression(
+                sprintf('/^%s archive: [0-9]+ archived files equal their blobs in %s$/m', $producer[1], $sha),
+                $output,
+            );
+        } else {
+            self::assertStringContainsString(sprintf('git archive PASS for %s', $sha), $output);
+        }
+
         $this->assertCleanedUp();
     }
 
-    /** @return iterable<string, array{array<string, array{string, string}>, string}> */
+    /** @return iterable<string, array{array<string, array{string, string}>, array<string, string>, string}> */
     public static function invalidQualificationStates(): iterable
     {
-        /** @var array{invalidStates: array<string, array{edits: array<string, array{string, string}>, violation: string, endToEnd: bool}>} $fixture */
+        /** @var array{invalidStates: array<string, array{edits?: array<string, array{string, string}>, files?: array<string, string>, violation: string, endToEnd: bool}>} $fixture */
         $fixture = require __DIR__ . '/../Fixtures/ReleaseArtifact/qualified-artifact.php';
         foreach ($fixture['invalidStates'] as $name => $state) {
             if ($state['endToEnd']) {
-                yield $name => [$state['edits'], $state['violation']];
+                yield $name => [$state['edits'] ?? [], $state['files'] ?? [], $state['violation']];
             }
         }
     }

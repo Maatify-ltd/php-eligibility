@@ -12,9 +12,12 @@ set -euo pipefail
 #       SemVer target. Adds the Composer manifest and release-facing presentation
 #       checks in tools/release-artifact-policy.php to the structural check.
 #
-# Both modes build each archive from the commit object, compare every archived
-# file with the commit's blob without checkout filters, require identical file
-# lists from both producers, and remove their temporary worktree and files.
+# Both modes derive the expected distribution inventory from the commit with
+# tools/release-archive-inventory.php, independently of .gitattributes and
+# archive.exclude, and fail closed on paths that must never be distributed.
+# Each producer's archive must contain exactly that inventory, with every file
+# equal to the commit's blob without checkout filters and the same executable
+# bit. Both modes remove their temporary worktree and files.
 
 unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 unset GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_REPLACE_REF_BASE
@@ -63,25 +66,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
+git ls-tree -r -z --full-tree "$candidate" | php tools/release-archive-inventory.php > "$scratch/inventory"
+cut -d ' ' -f 3- "$scratch/inventory" > "$scratch/expected-files"
+cut -d ' ' -f 2- "$scratch/inventory" > "$scratch/expected-hashes"
+
 git archive --format=tar "$candidate" > "$scratch/git.tar"
 git worktree add --quiet --detach "$scratch/checkout" "$candidate"
 composer --working-dir="$scratch/checkout" archive --format=tar --dir="$scratch" --file=composer \
     --no-plugins --no-scripts --no-interaction --quiet
-
-# "<blob> <path>" for every regular tracked file of the commit.
-git ls-tree -r -z --full-tree "$candidate" | while IFS= read -r -d '' entry; do
-    metadata="${entry%%$'\t'*}"
-    path="${entry#*$'\t'}"
-    case "$path" in
-        *$'\n'* | *' '*)
-            echo "unsupported tracked path: $path" >&2
-            exit 1
-            ;;
-    esac
-    case "${metadata%% *}" in
-        100644 | 100755) printf '%s %s\n' "${metadata##* }" "$path" ;;
-    esac
-done | LC_ALL=C sort -k2 > "$scratch/tracked"
 
 for producer in git composer; do
     archive_root="$scratch/$producer"
@@ -102,24 +94,33 @@ for producer in git composer; do
             exit 1
         }
     done
-    for excluded in .git .gitignore .gitattributes .agents .github AGENTS.md .php-cs-fixer.dist.php docs/php-engineering-standards consumer-harness docker-compose.integration.yml tests tools vendor composer.lock phpstan.neon phpunit.xml.dist; do
-        test ! -e "$archive_root/$excluded" || { echo "$producer archive includes $excluded" >&2; exit 1; }
-    done
-
     (cd "$archive_root" && find . -type f | sed 's#^\./##' | LC_ALL=C sort) > "$scratch/$producer-files"
-    if [[ "$producer" == composer ]]; then
-        diff -u "$scratch/git-files" "$scratch/composer-files" || {
-            echo "composer archive file list differs from the git archive" >&2
-            exit 1
-        }
-    fi
     (cd "$archive_root" && git hash-object --no-filters --stdin-paths < "$scratch/$producer-files") \
         | paste -d ' ' - "$scratch/$producer-files" > "$scratch/$producer-hashes"
-    unmatched="$(LC_ALL=C comm -23 <(LC_ALL=C sort "$scratch/$producer-hashes") <(LC_ALL=C sort "$scratch/tracked"))"
-    if [[ -n "$unmatched" ]]; then
-        printf '%s archive file differs from or is absent in %s:\n%s\n' "$producer" "$candidate" "$unmatched" >&2
+    # Every archived file that the inventory expects must equal its blob.
+    changed="$(LC_ALL=C join -1 2 -2 2 -o 1.2,1.1,2.1 "$scratch/expected-hashes" "$scratch/$producer-hashes" \
+        | awk '$2 != $3 { print $1 }')"
+    if [[ -n "$changed" ]]; then
+        printf '%s archive file differs from the blob in %s: %s\n' "$producer" "$candidate" $changed >&2
         exit 1
     fi
+    matched="$(LC_ALL=C join -1 2 -2 2 "$scratch/expected-hashes" "$scratch/$producer-hashes" | wc -l | tr -d ' ')"
+    printf '%s archive: %s archived files equal their blobs in %s\n' "$producer" "$matched" "$candidate"
+    missing="$(LC_ALL=C comm -23 "$scratch/expected-files" "$scratch/$producer-files")"
+    unexpected="$(LC_ALL=C comm -13 "$scratch/expected-files" "$scratch/$producer-files")"
+    if [[ -n "$missing$unexpected" ]]; then
+        echo "$producer archive file set differs from the commit's distribution inventory:" >&2
+        [[ -z "$missing" ]] || printf "missing from $producer archive: %s\n" $missing >&2
+        [[ -z "$unexpected" ]] || printf "unexpected in $producer archive: %s\n" $unexpected >&2
+        exit 1
+    fi
+    while read -r mode _ path; do
+        if [[ "$mode" == 100755 ]]; then
+            test -x "$archive_root/$path" || { echo "$producer archive lost the executable bit of $path" >&2; exit 1; }
+        else
+            test ! -x "$archive_root/$path" || { echo "$producer archive marks $path executable" >&2; exit 1; }
+        fi
+    done < "$scratch/inventory"
     file_count="$(wc -l < "$scratch/$producer-files" | tr -d ' ')"
     source_count="$(grep -c '^src/' "$scratch/$producer-files" || true)"
     printf '%s archive PASS for %s (%s files, %s runtime files)\n' "$producer" "$candidate" "$file_count" "$source_count"
@@ -128,8 +129,9 @@ for producer in git composer; do
         php tools/release-artifact-policy.php "$target" "$archive_root"
         # Both archived manifests equal the commit blob (checked above), so one
         # strict validation covers the distributed Composer manifest.
-        # The extracted archive has no VCS metadata, so the target supplies the
-        # root version.
+        # The extracted archive has no VCS metadata. COMPOSER_ROOT_VERSION gives
+        # Composer the target for this validation only; the committed manifest
+        # must not carry a version field (release-artifact-policy.php).
         if [[ "$producer" == git ]]; then
             COMPOSER_ROOT_VERSION="$target" composer validate --strict --no-check-publish --no-check-lock \
                 --no-interaction --working-dir="$archive_root" >&2

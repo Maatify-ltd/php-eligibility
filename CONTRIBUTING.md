@@ -140,14 +140,21 @@ Run these commands from a Git checkout. CI runs the same commands in the
 - `tools/check-composer-php-boundaries.sh` checks the PHP constraint using
   Composer.
 - `tools/check-release-archives.sh [commit]` builds the Git and Composer
-  archives of the commit (default `HEAD`). It requires the release-facing
-  files, rejects development files, requires the same file list from both
-  producers, and compares every archived file with the commit's blob.
+  archives of the commit (default `HEAD`). `tools/release-archive-inventory.php`
+  derives the expected distribution inventory from the commit with its own
+  exclusion policy, independent of `.gitattributes` and `archive.exclude`, and
+  fails closed on paths that must never be distributed, such as environment
+  files, private keys, credential files, lock files, and local configuration.
+  Each archive must contain exactly that inventory, with every file equal to
+  the commit's blob and the same executable bit. The path policy does not
+  replace semantic secret review.
 - `tools/check-release-archives.sh --rav <exact-version> <full-commit-sha>` is
   Release Artifact Verification. It adds the Composer manifest and release
-  presentation checks in `tools/release-artifact-policy.php`: the README
-  target identity and exact install command, consumer-document install
-  commands and links, the undated CHANGELOG target section, and the SECURITY
+  presentation checks in `tools/release-artifact-policy.php`: the Composer
+  manifest, including the absence of a `version` field, the README target
+  identity and exact install command, consumer-document install commands
+  (including continued lines, global options, and abbreviated `require`;
+  an undeterminable Composer command for the package fails) and links, the undated CHANGELOG target section, and the SECURITY
   release-candidate wording. CI passes the target configured as `RAV_TARGET`
   in `.github/workflows/ci-quality.yml` and the checked-out commit. Claims
   whose truth depends on context still need the semantic review recorded with

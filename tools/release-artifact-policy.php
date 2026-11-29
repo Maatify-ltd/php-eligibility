@@ -82,8 +82,8 @@ function releaseArtifactManifestViolations(string $version, string $root): array
         $violations[] = sprintf('composer.json name must be %s', RELEASE_ARTIFACT_PACKAGE);
     }
 
-    if (array_key_exists('version', $manifest) && $manifest['version'] !== $version) {
-        $violations[] = sprintf('composer.json version must be absent or equal to %s', $version);
+    if (array_key_exists('version', $manifest)) {
+        $violations[] = 'composer.json must not contain a version field; the release tag supplies the version';
     }
 
     if (($manifest['minimum-stability'] ?? 'stable') !== 'stable') {
@@ -166,7 +166,7 @@ function releaseArtifactReadmeViolations(array $target, string $root): array
     $exact = RELEASE_ARTIFACT_PACKAGE . ':' . $version . $target['stabilityFlag'];
     $hasExactCommand = false;
     foreach (releaseArtifactComposerRequireCommands($readme) as $command) {
-        if ($command['packages'] === [$exact]) {
+        if ($command['install'] && $command['packages'] === [$exact]) {
             $hasExactCommand = true;
         }
     }
@@ -190,6 +190,25 @@ function releaseArtifactConsumerDocumentViolations(array $target, string $root):
     $violations = [];
     foreach (releaseArtifactConsumerDocuments($root) as $path => $contents) {
         foreach (releaseArtifactComposerRequireCommands($contents) as $command) {
+            $mentionsPackage = array_filter(
+                $command['packages'],
+                static fn(string $package): bool => $package === RELEASE_ARTIFACT_PACKAGE || str_starts_with($package, RELEASE_ARTIFACT_PACKAGE . ':'),
+            ) !== [];
+            if (!$command['determinable'] && $mentionsPackage) {
+                $violations[] = sprintf(
+                    '%s:%d cannot determine the Composer command that installs %s; use an explicit composer require command',
+                    $path,
+                    $command['line'],
+                    RELEASE_ARTIFACT_PACKAGE,
+                );
+
+                continue;
+            }
+
+            if (!$command['install']) {
+                continue;
+            }
+
             foreach ($command['packages'] as $package) {
                 if ($package === RELEASE_ARTIFACT_PACKAGE || str_starts_with($package, RELEASE_ARTIFACT_PACKAGE . ':')) {
                     if ($package !== $exact && $package !== $pathIdentity) {
@@ -353,30 +372,94 @@ function releaseArtifactConstraintRequiresPreRelease(string $constraint): bool
 }
 
 /**
- * @return list<array{line: int, packages: list<string>}>
+ * Finds Composer invocations, including commands continued with a trailing
+ * backslash and commands with global options before the subcommand. A
+ * subcommand that is an unambiguous prefix of "require" (at least "req"),
+ * optionally after "global", is an install command. An invocation whose
+ * subcommand cannot be determined, such as a shell variable, is reported as
+ * undeterminable so the caller can fail closed.
+ *
+ * @return list<array{line: int, packages: list<string>, install: bool, determinable: bool}>
  */
 function releaseArtifactComposerRequireCommands(string $contents): array
 {
     $commands = [];
-    foreach (releaseArtifactLines($contents) as $number => $line) {
-        if (preg_match_all('/composer\s+require\b([^`\n]*)/', $line, $matches) === 0) {
+    foreach (releaseArtifactLogicalLines($contents) as $number => $line) {
+        if (preg_match_all('/(?<![\w\/.$-])composer(?:\.phar)?(?=\s)((?:(?!&&|\|\||[;|`]).)*)/', $line, $matches) === 0) {
             continue;
         }
 
         foreach ($matches[1] as $arguments) {
+            $tokens = array_values(array_filter(
+                array_map(static fn(string $token): string => trim($token, "'\""), preg_split('/\s+/', trim($arguments)) ?: []),
+                static fn(string $token): bool => $token !== '',
+            ));
+            $index = releaseArtifactSkipComposerOptions($tokens, 0);
+            if (($tokens[$index] ?? null) === 'global') {
+                $index = releaseArtifactSkipComposerOptions($tokens, $index + 1);
+            }
+
+            $subcommand = $tokens[$index] ?? '';
+            $determinable = preg_match('/\A[a-z][a-z:-]*\z/', $subcommand) === 1;
+            $install = $determinable && strlen($subcommand) >= 3 && str_starts_with('require', $subcommand);
             $packages = [];
-            foreach (preg_split('/\s+/', trim($arguments)) ?: [] as $argument) {
-                $argument = trim($argument, "'\"");
-                if ($argument !== '' && !str_starts_with($argument, '-') && str_contains($argument, '/')) {
-                    $packages[] = $argument;
+            for ($position = $index + 1; $position < count($tokens); ++$position) {
+                $token = $tokens[$position];
+                if ($token === '-d' || $token === '--working-dir') {
+                    ++$position;
+                } elseif (!str_starts_with($token, '-') && str_contains($token, '/')) {
+                    $packages[] = $token;
                 }
             }
 
-            $commands[] = ['line' => $number, 'packages' => $packages];
+            $commands[] = ['line' => $number, 'packages' => $packages, 'install' => $install, 'determinable' => $determinable];
         }
     }
 
     return $commands;
+}
+
+/**
+ * @param list<string> $tokens
+ */
+function releaseArtifactSkipComposerOptions(array $tokens, int $index): int
+{
+    while (isset($tokens[$index]) && str_starts_with($tokens[$index], '-')) {
+        $index += in_array($tokens[$index], ['-d', '--working-dir'], true) ? 2 : 1;
+    }
+
+    return $index;
+}
+
+/**
+ * Joins lines ending with a shell continuation backslash.
+ *
+ * @return array<int, string> Logical lines keyed by their first one-based line number.
+ */
+function releaseArtifactLogicalLines(string $contents): array
+{
+    $logical = [];
+    $start = null;
+    $buffer = '';
+    foreach (releaseArtifactLines($contents) as $number => $line) {
+        $start ??= $number;
+        $trimmed = rtrim($line);
+        if (str_ends_with($trimmed, '\\')) {
+            $buffer .= substr($trimmed, 0, -1) . ' ';
+
+            continue;
+        }
+
+        $logical[$start] = $buffer . $line;
+        $buffer = '';
+        $start = null;
+    }
+
+    if ($start !== null) {
+        $logical[$start] = $buffer;
+    }
+
+    return $logical;
 }
 
 /**

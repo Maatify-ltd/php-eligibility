@@ -63,11 +63,16 @@ final class ReleaseArtifactPolicyTest extends TestCase
 
     /**
      * @param array<string, array{string, string}> $edits
+     * @param array<string, string> $files
      */
     #[Test]
     #[DataProvider('invalidStates')]
-    public function rejectsEachInvalidQualificationState(array $edits, string $violation): void
+    public function rejectsEachInvalidQualificationState(array $edits, array $files, string $violation): void
     {
+        foreach ($files as $path => $contents) {
+            $this->write($path, $contents);
+        }
+
         foreach ($edits as $path => [$search, $replace]) {
             $contents = file_get_contents($this->root . '/' . $path);
             self::assertIsString($contents);
@@ -80,13 +85,20 @@ final class ReleaseArtifactPolicyTest extends TestCase
         self::assertStringContainsString($violation, implode("\n", $violations));
     }
 
-    /** @return iterable<string, array{array<string, array{string, string}>, string}> */
+    /**
+     * States that change only the distributed file set are covered by the
+     * end-to-end verifier test.
+     *
+     * @return iterable<string, array{array<string, array{string, string}>, array<string, string>, string}>
+     */
     public static function invalidStates(): iterable
     {
-        /** @var array{invalidStates: array<string, array{edits: array<string, array{string, string}>, violation: string, endToEnd: bool}>} $fixture */
+        /** @var array{invalidStates: array<string, array{edits?: array<string, array{string, string}>, files?: array<string, string>, violation: string, endToEnd: bool, archiveOnly?: bool}>} $fixture */
         $fixture = require __DIR__ . '/../Fixtures/ReleaseArtifact/qualified-artifact.php';
         foreach ($fixture['invalidStates'] as $name => $state) {
-            yield $name => [$state['edits'], $state['violation']];
+            if (!($state['archiveOnly'] ?? false)) {
+                yield $name => [$state['edits'] ?? [], $state['files'] ?? [], $state['violation']];
+            }
         }
     }
 

@@ -16,11 +16,73 @@ $install = 'composer require maatify/php-eligibility:7.8.9-rc.2@RC';
 return [
     'target' => $target,
     /*
-     * Invalid qualification states: replacements keyed by path, the expected
-     * violation, and whether the end-to-end verifier test commits the specimen.
-     * The end-to-end set covers each mutation required by the Testing Standard.
+     * Invalid qualification states: replacements keyed by path, optional new
+     * files, the expected violation, and whether the end-to-end verifier test
+     * commits the specimen. The end-to-end set covers each mutation required by
+     * the Testing Standard. Archive-only states change the distributed file set,
+     * so only the end-to-end verifier can observe them.
      */
     'invalidStates' => [
+        'Runtime file excluded from both producers' => [
+            'edits' => ['.gitattributes' => ["/tools export-ignore\n", "/tools export-ignore\n/src/Second.php export-ignore\n"]],
+            'violation' => 'missing from git archive: src/Second.php',
+            'endToEnd' => true,
+            'archiveOnly' => true,
+        ],
+        'Example excluded from both producers' => [
+            'edits' => ['.gitattributes' => ["/tools export-ignore\n", "/tools export-ignore\n/examples/second.php export-ignore\n"]],
+            'violation' => 'missing from git archive: examples/second.php',
+            'endToEnd' => true,
+            'archiveOnly' => true,
+        ],
+        'Example excluded from the Composer archive only' => [
+            'edits' => ['composer.json' => ['"/.git"', '"/.git",' . "\n" . '            "/examples/second.php"']],
+            'violation' => 'missing from composer archive: examples/second.php',
+            'endToEnd' => true,
+            'archiveOnly' => true,
+        ],
+        'Environment file in the distribution' => [
+            'files' => ['.env' => "ELIGIBILITY_FIXTURE=not-a-secret\n"],
+            'violation' => 'prohibited distribution path: .env',
+            'endToEnd' => true,
+            'archiveOnly' => true,
+        ],
+        'Nested private key in the distribution' => [
+            'files' => ['docs/keys/fixture.pem' => "not a real key\n"],
+            'violation' => 'prohibited distribution path: docs/keys/fixture.pem',
+            'endToEnd' => true,
+            'archiveOnly' => true,
+        ],
+        'README competing install command on a continued line' => [
+            'edits' => ['README.md' => [$install, $install . "\ncomposer require \\\n    maatify/php-eligibility:7.8.9-rc.1@RC"]],
+            'violation' => 'install command requests maatify/php-eligibility:7.8.9-rc.1@RC instead of the exact target',
+            'endToEnd' => true,
+        ],
+        'README competing install command after a global option' => [
+            'edits' => ['README.md' => [$install, $install . "\ncomposer --working-dir=. require maatify/php-eligibility:7.8.9-rc.1@RC"]],
+            'violation' => 'install command requests maatify/php-eligibility:7.8.9-rc.1@RC instead of the exact target',
+            'endToEnd' => true,
+        ],
+        'README competing install command after a separated option value' => [
+            'edits' => ['README.md' => [$install, $install . "\ncomposer -d app require maatify/php-eligibility:7.8.9-rc.1@RC"]],
+            'violation' => 'install command requests maatify/php-eligibility:7.8.9-rc.1@RC instead of the exact target',
+            'endToEnd' => false,
+        ],
+        'README competing install command with an abbreviated command' => [
+            'edits' => ['README.md' => [$install, $install . "\ncomposer req maatify/php-eligibility:7.8.9-rc.1@RC"]],
+            'violation' => 'install command requests maatify/php-eligibility:7.8.9-rc.1@RC instead of the exact target',
+            'endToEnd' => false,
+        ],
+        'README undeterminable Composer command' => [
+            'edits' => ['README.md' => [$install, $install . "\ncomposer \$COMMAND maatify/php-eligibility:7.8.9-rc.1@RC"]],
+            'violation' => 'cannot determine the Composer command that installs maatify/php-eligibility',
+            'endToEnd' => false,
+        ],
+        'Composer manifest target version' => [
+            'edits' => ['composer.json' => ['"type": "library",', "\"type\": \"library\",\n    \"version\": \"7.8.9-rc.2\","]],
+            'violation' => 'composer.json must not contain a version field',
+            'endToEnd' => true,
+        ],
         'README wrong install target' => [
             'edits' => ['README.md' => [$install, 'composer require maatify/php-eligibility:7.8.9-rc.1@RC']],
             'violation' => 'install command requests maatify/php-eligibility:7.8.9-rc.1@RC instead of the exact target',
@@ -148,7 +210,7 @@ return [
         ],
         'Composer manifest other version' => [
             'edits' => ['composer.json' => ['"type": "library",', "\"type\": \"library\",\n    \"version\": \"7.8.9-rc.1\","]],
-            'violation' => 'composer.json version must be absent or equal to 7.8.9-rc.2',
+            'violation' => 'composer.json must not contain a version field',
             'endToEnd' => false,
         ],
     ],
@@ -225,7 +287,9 @@ return [
         'schema/eligibility_rules.sql' => "CREATE TABLE example (id INT);\n",
         'schema/README.md' => "# Schema\n",
         'examples/basic.php' => "<?php\n\ndeclare(strict_types=1);\n",
+        'examples/second.php' => "<?php\n\ndeclare(strict_types=1);\n\necho 'second';\n",
         'src/Example.php' => "<?php\n\ndeclare(strict_types=1);\n\nnamespace Example;\n\nfinal class Example {}\n",
+        'src/Second.php' => "<?php\n\ndeclare(strict_types=1);\n\nnamespace Example;\n\nfinal class Second {}\n",
         'tests/ExampleTest.php' => "<?php\n\ndeclare(strict_types=1);\n",
     ],
 ];
