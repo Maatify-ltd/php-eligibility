@@ -128,9 +128,11 @@ for producer in git composer; do
         php tools/release-artifact-policy.php "$target" "$archive_root"
         # Both archived manifests equal the commit blob (checked above), so one
         # strict validation covers the distributed Composer manifest.
+        # The extracted archive has no VCS metadata, so the target supplies the
+        # root version.
         if [[ "$producer" == git ]]; then
-            composer validate --strict --no-check-publish --no-check-lock --no-interaction \
-                --working-dir="$archive_root" >&2
+            COMPOSER_ROOT_VERSION="$target" composer validate --strict --no-check-publish --no-check-lock \
+                --no-interaction --working-dir="$archive_root" >&2
         fi
         printf '%s archive RAV PASS for target %s at %s\n' "$producer" "$target" "$candidate"
     fi
