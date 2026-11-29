@@ -134,6 +134,11 @@ The Host must:
   database configuration, then pass it to `PdoEligibilityRuntimeFactory`.
 - Use the factory's two service methods for the default Management and
   Evaluation composition; all components use that same PDO connection.
+- Keep the PDO error mode under Host control. The direct adapters surface a
+  statement failure even when PDO reports it through a return value in
+  `PDO::ERRMODE_SILENT` or `PDO::ERRMODE_WARNING`. A reported failure carries
+  PDO driver evidence and follows the same typed-conflict mapping as a thrown
+  PDO failure.
 - Own the outer transaction when Eligibility mutation is composed with a larger
   Host operation.
 - Combine the Eligibility decision with the Host domain's own lifecycle and

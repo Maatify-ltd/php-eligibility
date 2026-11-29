@@ -82,6 +82,12 @@ Integration suite twice, the two-run Consumer Verification Harness, and the
 standalone-example smoke gate. Each invocation provisions and tears down its
 own disposable Compose state.
 
+`composer check:style` runs syntax lint and the checked-in PER-CS rules on the
+same package-owned PHP directories and fixer configuration. CI uses PHP 8.4
+for the syntax compatibility check. Run the same command under PHP 8.4 to
+reproduce that floor locally. When running the command on PHP 8.5, the lint
+also rejects the PHP 8.5 pipe operator in package source.
+
 ## Test and Integration requirements
 
 - Unit and Golden suites must pass without a database.

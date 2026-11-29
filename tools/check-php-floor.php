@@ -2,16 +2,13 @@
 
 declare(strict_types=1);
 
+use function Maatify\Eligibility\Tools\qualifiesPhpFloor;
+
+require_once __DIR__ . '/php-floor-policy.php';
+
 printf("Running PHP %s\n", PHP_VERSION);
 
-$minimumByMinor = [
-    '8.4' => '8.4.27',
-    '8.5' => '8.5.12',
-];
-$minor = implode('.', array_slice(explode('.', PHP_VERSION), 0, 2));
-$minimum = $minimumByMinor[$minor] ?? null;
-
-if ($minimum === null || version_compare(PHP_VERSION, $minimum, '<')) {
-    fwrite(STDERR, "CI requires PHP 8.4.27+ or 8.5.12+ within the corresponding minor.\n");
+if (!qualifiesPhpFloor(PHP_VERSION)) {
+    fwrite(STDERR, "CI requires a Stable PHP 8.4.27+ or 8.5.12+ patch within the corresponding minor.\n");
     exit(1);
 }
