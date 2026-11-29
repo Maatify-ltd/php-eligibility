@@ -8,6 +8,7 @@ use Maatify\Eligibility\Management\Command\CreateRuleCommand;
 use Maatify\Eligibility\Management\ValueObject\DesiredRule;
 use Maatify\Eligibility\Management\ValueObject\DesiredRuleCollection;
 use Maatify\Eligibility\Management\Command\ReplaceDimensionRulesCommand;
+use Maatify\Eligibility\Management\Criteria\ActiveDimensionKeysCriteria;
 use Maatify\Eligibility\Management\Criteria\RuleCriteria;
 use Maatify\Eligibility\Factory\Pdo\PdoEligibilityRuntimeFactory;
 use Maatify\Eligibility\Evaluation\Enum\DecisionReasonEnum;
@@ -18,6 +19,7 @@ use Maatify\Eligibility\Evaluation\ValueObject\Context;
 use Maatify\Eligibility\Evaluation\ValueObject\ContextDimension;
 use Maatify\Eligibility\ValueObject\Subject;
 use Maatify\PhpPersistence\Pagination\Criteria\PageRequest;
+use Maatify\PhpPersistence\Pagination\DTO\PageResultDTO;
 
 $consumerRoot = dirname(__DIR__);
 $autoloadPath = $consumerRoot . '/vendor/autoload.php';
@@ -129,8 +131,50 @@ $management->replaceDimensionRules(new ReplaceDimensionRulesCommand(
     new DesiredRuleCollection(new DesiredRule('KW', RuleEffectEnum::ALLOW)),
 ));
 
-$rules = $management->inspectRules(new RuleCriteria($subject, 'country'), new PageRequest());
-assertSameValue(2, $rules->filtered, 'Public management lifecycle read count');
+$subjectJson = ['subjectType' => $subject->subjectType, 'subjectId' => $subject->subjectId];
+$egyptRule = [
+    'subject' => $subjectJson,
+    'dimensionKey' => 'country',
+    'dimensionValue' => 'EG',
+    'effect' => 'allow',
+    'lifecycle' => 'inactive',
+];
+$kuwaitRule = array_replace($egyptRule, ['dimensionValue' => 'KW', 'lifecycle' => 'active']);
+$retailRule = array_replace($kuwaitRule, ['dimensionKey' => 'customer_type', 'dimensionValue' => 'retail']);
+
+assertPublicPage(
+    $management->inspectRules(new RuleCriteria($subject), new PageRequest()),
+    [$egyptRule, $kuwaitRule, $retailRule],
+    ['page' => 1, 'per_page' => 20, 'total' => 3, 'filtered' => 3, 'total_pages' => 1, 'has_next' => false, 'has_previous' => false],
+    'Default Rule page',
+);
+assertPublicPage(
+    $management->inspectRules(
+        new RuleCriteria($subject, 'country'),
+        new PageRequest(perPage: 1, sortBy: 'dimension_key', sortDirection: 'ASC'),
+    ),
+    [$egyptRule],
+    ['page' => 1, 'per_page' => 1, 'total' => 3, 'filtered' => 2, 'total_pages' => 2, 'has_next' => true, 'has_previous' => false],
+    'Explicit filtered Rule page',
+);
+
+$activeDimensions = new ActiveDimensionKeysCriteria($subject);
+assertPublicPage(
+    $management->inspectActiveDimensionKeys($activeDimensions, new PageRequest()),
+    [['dimensionKey' => 'country'], ['dimensionKey' => 'customer_type']],
+    ['page' => 1, 'per_page' => 20, 'total' => 2, 'filtered' => 2, 'total_pages' => 1, 'has_next' => false, 'has_previous' => false],
+    'Default active-dimension page',
+);
+assertPublicPage(
+    $management->inspectActiveDimensionKeys(
+        $activeDimensions,
+        new PageRequest(page: 2, perPage: 1, sortBy: 'dimension_key', sortDirection: 'ASC'),
+    ),
+    [['dimensionKey' => 'customer_type']],
+    ['page' => 2, 'per_page' => 1, 'total' => 2, 'filtered' => 2, 'total_pages' => 2, 'has_next' => false, 'has_previous' => true],
+    'Explicit active-dimension page',
+);
+
 assertSameValue(
     RuleLifecycleEnum::INACTIVE,
     $management->inspectRule(new RuleIdentity(
@@ -330,6 +374,60 @@ function assertSameValue(mixed $expected, mixed $actual, string $label): void
     if ($expected !== $actual) {
         fail(sprintf('%s did not match the expected public result.', $label));
     }
+}
+
+/**
+ * @template T of object
+ * @param PageResultDTO<T> $result
+ * @param list<array<string, mixed>> $expectedData
+ * @param array{page: int, per_page: int, total: int, filtered: int, total_pages: int, has_next: bool, has_previous: bool} $expectedPagination
+ */
+function assertPublicPage(PageResultDTO $result, array $expectedData, array $expectedPagination, string $label): void
+{
+    $expectedPagination += ['sort_by' => 'dimension_key', 'sort_direction' => 'ASC'];
+
+    assertSameValue($expectedPagination, [
+        'page' => $result->page,
+        'per_page' => $result->perPage,
+        'total' => $result->total,
+        'filtered' => $result->filtered,
+        'total_pages' => $result->totalPages,
+        'has_next' => $result->hasNext,
+        'has_previous' => $result->hasPrevious,
+        'sort_by' => $result->sortBy,
+        'sort_direction' => $result->sortDirection->value,
+    ], $label . ' properties');
+
+    assertSameValue(
+        comparableJson(['data' => $expectedData, 'pagination' => $expectedPagination]),
+        comparableJson($result),
+        $label . ' JSON',
+    );
+}
+
+/** Keeps JSON array order and distinguishes objects, arrays, and scalar types. */
+function comparableJson(mixed $value): string
+{
+    $flags = JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION;
+    $decoded = json_decode(json_encode($value, $flags), flags: JSON_THROW_ON_ERROR);
+
+    return json_encode(sortJsonObjectMembers($decoded), $flags);
+}
+
+function sortJsonObjectMembers(mixed $value): mixed
+{
+    if ($value instanceof stdClass) {
+        $members = get_object_vars($value);
+        ksort($members, SORT_STRING);
+
+        return (object) array_map(sortJsonObjectMembers(...), $members);
+    }
+
+    if (is_array($value)) {
+        return array_map(sortJsonObjectMembers(...), $value);
+    }
+
+    return $value;
 }
 
 function fail(string $message): never
