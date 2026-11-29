@@ -31,18 +31,24 @@ require $autoloadPath;
 
 $packageName = 'maatify/php-eligibility';
 $persistence = 'maatify/php-persistence';
-if (!InstalledVersions::isInstalled($persistence)
-    || InstalledVersions::getPrettyVersion($persistence) !== 'v1.0.0-rc.1'
-    || InstalledVersions::getReference($persistence) !== '34c3b874525d36ae064c162cdd553bc75d18772b'
-    || InstalledVersions::isInstalled('maatify/persistence')
+if (!InstalledVersions::isInstalled($persistence) || InstalledVersions::isInstalled('maatify/persistence')) {
+    fail('The consumer must install maatify/php-persistence without the legacy package.');
+}
+
+$persistenceVersion = InstalledVersions::getVersion($persistence);
+$persistencePrettyVersion = InstalledVersions::getPrettyVersion($persistence);
+$persistenceReference = InstalledVersions::getReference($persistence);
+if ($persistenceVersion === null || preg_match('/\A1\.[0-9]+\.[0-9]+\.[0-9]+\z/', $persistenceVersion) !== 1
+    || $persistencePrettyVersion === null || $persistencePrettyVersion === ''
+    || $persistenceReference === null || trim($persistenceReference) === ''
 ) {
-    fail('The consumer must resolve the verified Persistence RC version and revision without the legacy package.');
+    fail('The consumer must resolve a stable Persistence 1.x release with a reported version and reference.');
 }
 printf(
-    "PERSISTENCE_TRIAL=%s@%s (%s)\n",
+    "PERSISTENCE_STABLE=%s@%s (%s)\n",
     $persistence,
-    InstalledVersions::getPrettyVersion($persistence),
-    InstalledVersions::getReference($persistence),
+    $persistencePrettyVersion,
+    $persistenceReference,
 );
 
 $installedVersion = InstalledVersions::getPrettyVersion($packageName);
