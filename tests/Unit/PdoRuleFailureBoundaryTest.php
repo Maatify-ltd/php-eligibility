@@ -24,19 +24,30 @@ final class PdoRuleFailureBoundaryTest extends TestCase
 {
     #[Test]
     #[DataProvider('operations')]
-    public function aReportedStorageFailureCannotBecomeAnAbsentRule(string $operation): void
+    public function aReportedStorageFailureCannotBecomeAnAbsentRule(string $operation, string $sqlState, int $driverCode): void
     {
-        $failure = ['HY000', 2006, 'Fixture driver failure'];
-        $pdo = $this->createStub(PDO::class);
+        $failure = [$sqlState, $driverCode, 'Fixture driver failure in ' . $operation];
+        $pdo = $this->createMock(PDO::class);
         $statement = $this->createMock(PDOStatement::class);
-        $pdo->method('prepare')->willReturn($operation === 'prepare' ? false : $statement);
-        $pdo->method('errorInfo')->willReturn($failure);
-        $statement->method('errorInfo')->willReturn($failure);
+        $pdo->expects(self::once())
+            ->method('prepare')->willReturn($operation === 'prepare' ? false : $statement);
+        $pdo->expects($operation === 'prepare' ? self::once() : self::never())
+            ->method('errorInfo')->willReturn($failure);
+        $statement->expects($operation === 'prepare' ? self::never() : self::once())
+            ->method('errorInfo')->willReturn($failure);
+        $bindings = match ($operation) {
+            'prepare' => 0,
+            'bind' => 1,
+            default => 4,
+        };
+        $statement->expects(self::exactly($bindings))
+            ->method('bindValue')->willReturn($operation !== 'bind');
         $statement->expects($operation === 'prepare' || $operation === 'bind' ? self::never() : self::once())
             ->method('execute')->willReturn($operation !== 'execute');
-        $statement->method('bindValue')->willReturn($operation !== 'bind');
-        $statement->method('fetchAll')->willReturn([]);
-        $statement->method('errorCode')->willReturn('HY000');
+        $statement->expects($operation === 'fetch' ? self::once() : self::never())
+            ->method('fetchAll')->willReturn([]);
+        $statement->expects($operation === 'fetch' ? self::once() : self::never())
+            ->method('errorCode')->willReturn($sqlState);
 
         try {
             $query = new PdoRuleManagementQuery($pdo);
@@ -47,13 +58,30 @@ final class PdoRuleFailureBoundaryTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{string}> */
+    /** @return iterable<string, array{string, string, int}> */
     public static function operations(): iterable
     {
-        yield 'prepare' => ['prepare'];
-        yield 'bind' => ['bind'];
-        yield 'execute' => ['execute'];
-        yield 'fetch' => ['fetch'];
+        yield 'prepare' => ['prepare', '42S02', 1146];
+        yield 'bind' => ['bind', 'HY093', 0];
+        yield 'execute' => ['execute', 'HY000', 2006];
+        yield 'fetch' => ['fetch', '08S01', 2013];
+    }
+
+    #[Test]
+    public function aSuccessfulEmptyReadReturnsAnAbsentRule(): void
+    {
+        $pdo = $this->createMock(PDO::class);
+        $statement = $this->createMock(PDOStatement::class);
+        $pdo->expects(self::once())->method('prepare')->willReturn($statement);
+        $pdo->expects(self::never())->method('errorInfo');
+        $statement->expects(self::exactly(4))->method('bindValue')->willReturn(true);
+        $statement->expects(self::once())->method('execute')->willReturn(true);
+        $statement->expects(self::once())->method('fetchAll')->willReturn([]);
+        $statement->expects(self::once())->method('errorCode')->willReturn('00000');
+        $statement->expects(self::never())->method('errorInfo');
+
+        $query = new PdoRuleManagementQuery($pdo);
+        self::assertNull($query->findByIdentity(new RuleIdentity('product', '150', 'country', 'EG')));
     }
 
     #[Test]
