@@ -4,8 +4,15 @@ declare(strict_types=1);
 
 namespace Maatify\Eligibility\Tests\Unit;
 
+use Maatify\Eligibility\Enum\RuleEffectEnum;
+use Maatify\Eligibility\Exception\RuleConcurrencyConflictException;
+use Maatify\Eligibility\Management\Command\CleanupSubjectCommand;
+use Maatify\Eligibility\Management\Command\CreateRuleCommand;
+use Maatify\Eligibility\Management\Command\UpdateRuleEffectCommand;
+use Maatify\Eligibility\Management\Repository\Pdo\PdoRuleCommandRepository;
 use Maatify\Eligibility\Management\Repository\Pdo\PdoRuleManagementQuery;
 use Maatify\Eligibility\ValueObject\RuleIdentity;
+use Maatify\Eligibility\ValueObject\Subject;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -47,6 +54,71 @@ final class PdoRuleFailureBoundaryTest extends TestCase
         yield 'bind' => ['bind'];
         yield 'execute' => ['execute'];
         yield 'fetch' => ['fetch'];
+    }
+
+    #[Test]
+    #[DataProvider('mutationPrepareFailures')]
+    public function mutationPreparePreservesTheTypedConflict(string $operation, int $driverCode, bool $throws): void
+    {
+        $driverEvidence = ['HY000', $driverCode, 'Fixture lock failure during statement preparation'];
+        $nativeFailure = new PDOException('Fixture native prepare failure');
+        $nativeFailure->errorInfo = $driverEvidence;
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('errorInfo')->willReturn($driverEvidence);
+        $prepare = $pdo->method('prepare');
+        if ($throws) {
+            $prepare->willThrowException($nativeFailure);
+        } else {
+            $prepare->willReturn(false);
+        }
+        $repository = new PdoRuleCommandRepository($pdo);
+        $subject = new Subject('product', '150');
+        $identity = new RuleIdentity('product', '150', 'country', 'EG');
+
+        try {
+            match ($operation) {
+                'create' => $repository->create(new CreateRuleCommand($subject, 'country', 'EG', RuleEffectEnum::ALLOW)),
+                'update' => $repository->updateEffect(new UpdateRuleEffectCommand($identity, RuleEffectEnum::DENY)),
+                'cleanup' => $repository->cleanupSubject(new CleanupSubjectCommand($subject)),
+                'lock' => $repository->lockSubjectForMutation($subject),
+                'delete coordination' => $repository->deleteSubjectCoordination($subject),
+                default => self::fail('Unknown mutation fixture case.'),
+            };
+            self::fail('Expected a typed conflict when preparing the mutation.');
+        } catch (RuleConcurrencyConflictException $exception) {
+            $driverFailure = $exception->getPrevious();
+            self::assertInstanceOf(PDOException::class, $driverFailure);
+            self::assertSame($driverEvidence, $driverFailure->errorInfo);
+            if ($throws) {
+                self::assertSame($nativeFailure, $driverFailure);
+            }
+        }
+    }
+
+    /** @return iterable<string, array{string, int, bool}> */
+    public static function mutationPrepareFailures(): iterable
+    {
+        foreach (['create', 'update', 'cleanup', 'lock', 'delete coordination'] as $operation) {
+            yield "$operation native exception" => [$operation, 1213, true];
+            yield "$operation false return" => [$operation, 1205, false];
+        }
+    }
+
+    #[Test]
+    public function unclassifiedNativeMutationPrepareFailurePropagatesByIdentity(): void
+    {
+        $nativeFailure = new PDOException('Fixture native prepare failure');
+        $nativeFailure->errorInfo = ['42S02', 1146, 'Fixture table missing'];
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('prepare')->willThrowException($nativeFailure);
+
+        try {
+            $repository = new PdoRuleCommandRepository($pdo);
+            $repository->create(new CreateRuleCommand(new Subject('product', '150'), 'country', 'EG', RuleEffectEnum::ALLOW));
+            self::fail('Expected the unknown PDO failure.');
+        } catch (PDOException $exception) {
+            self::assertSame($nativeFailure, $exception);
+        }
     }
 
     #[Test]

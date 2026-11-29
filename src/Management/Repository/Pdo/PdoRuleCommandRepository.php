@@ -53,7 +53,7 @@ final class PdoRuleCommandRepository implements
         $dimensionKey = CanonicalString::validateDimensionKey($command->dimensionKey);
         $dimensionValue = CanonicalString::validateDimensionValue($command->dimensionValue);
 
-        $statement = $this->prepareStatement(
+        $statement = $this->prepareMutation(
             'INSERT INTO `' . self::TABLE . '` '
             . '(`subject_type`, `subject_id`, `dimension_key`, `dimension_value`, `effect`, `lifecycle`) '
             . 'VALUES (?, ?, ?, ?, ?, ?)',
@@ -76,11 +76,7 @@ final class PdoRuleCommandRepository implements
                 );
             }
 
-            if (MySqlConcurrencyConflictClassifier::isConcurrencyConflict($exception)) {
-                throw new RuleConcurrencyConflictException(previous: $exception);
-            }
-
-            throw $exception;
+            self::propagateMutationFailure($exception);
         }
 
         return Rule::active(
@@ -133,7 +129,7 @@ final class PdoRuleCommandRepository implements
     /** Deletes all persisted Rules for the Subject; transaction ownership remains with the service. */
     public function cleanupSubject(CleanupSubjectCommand $command): void
     {
-        $statement = $this->prepareStatement(
+        $statement = $this->prepareMutation(
             'DELETE FROM `' . self::TABLE . '` WHERE `subject_type` = ? AND `subject_id` = ?',
         );
         $this->executeMutation($statement, [
@@ -145,7 +141,7 @@ final class PdoRuleCommandRepository implements
     /** Creates or retains the package-owned Subject coordination row for the caller's transaction. */
     public function lockSubjectForMutation(Subject $subject): void
     {
-        $statement = $this->prepareStatement(
+        $statement = $this->prepareMutation(
             'INSERT INTO `' . self::SUBJECT_LOCK_TABLE . '` '
             . '(`subject_type`, `subject_id`) VALUES (?, ?) '
             . 'ON DUPLICATE KEY UPDATE `id` = `id`',
@@ -182,7 +178,7 @@ final class PdoRuleCommandRepository implements
     /** Removes coordination metadata after Subject cleanup has completed successfully. */
     public function deleteSubjectCoordination(Subject $subject): void
     {
-        $statement = $this->prepareStatement(
+        $statement = $this->prepareMutation(
             'DELETE FROM `' . self::SUBJECT_LOCK_TABLE . '` WHERE `subject_type` = ? AND `subject_id` = ?',
         );
         $this->executeMutation($statement, [
@@ -215,7 +211,7 @@ final class PdoRuleCommandRepository implements
     /** @param list<string|int> $parameters */
     private function updateAndCheckIdentity(string $sql, array $parameters, RuleIdentity $identity): bool
     {
-        $statement = $this->prepareStatement($sql);
+        $statement = $this->prepareMutation($sql);
         $this->executeMutation($statement, $parameters);
 
         if ($statement->rowCount() > 0) {
@@ -223,6 +219,16 @@ final class PdoRuleCommandRepository implements
         }
 
         return $this->exists($identity);
+    }
+
+    /** Prepares a write without letting driver-reported concurrency failures bypass classification. */
+    private function prepareMutation(string $sql): PDOStatement
+    {
+        try {
+            return $this->prepareStatement($sql);
+        } catch (PDOException $exception) {
+            self::propagateMutationFailure($exception);
+        }
     }
 
     /**
@@ -237,12 +243,18 @@ final class PdoRuleCommandRepository implements
         try {
             $this->bindAndExecute($statement, $parameters);
         } catch (PDOException $exception) {
-            if (MySqlConcurrencyConflictClassifier::isConcurrencyConflict($exception)) {
-                throw new RuleConcurrencyConflictException(previous: $exception);
-            }
-
-            throw $exception;
+            self::propagateMutationFailure($exception);
         }
+    }
+
+    /** Translates documented concurrency errors and preserves the original cause. */
+    private static function propagateMutationFailure(PDOException $exception): never
+    {
+        if (MySqlConcurrencyConflictClassifier::isConcurrencyConflict($exception)) {
+            throw new RuleConcurrencyConflictException(previous: $exception);
+        }
+
+        throw $exception;
     }
 
     private function exists(RuleIdentity $identity): bool
