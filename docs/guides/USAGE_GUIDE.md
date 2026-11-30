@@ -136,11 +136,23 @@ The Host must:
   database configuration, then pass it to `PdoEligibilityRuntimeFactory`.
 - Use the factory's two service methods for the default Management and
   Evaluation composition; all components use that same PDO connection.
-- Keep the PDO error mode under Host control. The direct adapters surface a
-  statement failure even when PDO reports it through a return value in
-  `PDO::ERRMODE_SILENT` or `PDO::ERRMODE_WARNING`. A reported failure carries
-  PDO driver evidence and follows the same typed-conflict mapping as a thrown
-  PDO failure.
+- Keep the PDO error mode under Host control. A statement failure that PDO
+  reports through a return value in `PDO::ERRMODE_SILENT` or
+  `PDO::ERRMODE_WARNING` still fails the operation:
+  - Statements that Eligibility runs directly raise a `PDOException` that
+    carries the driver's `errorInfo` and follows the same typed-conflict
+    mapping as a thrown PDO failure.
+  - `inspectRules()` and `inspectActiveDimensionKeys()` raise the shared
+    `PaginationExecutionException`.
+  - In `replaceDimensionRules()` and `cleanupSubject()`, a failed transaction
+    start, commit, savepoint, or savepoint release raises the shared
+    `TransactionExecutionException`. When the operation has already failed,
+    rollback cleanup is best effort and the original failure propagates
+    unchanged.
+
+  These two `maatify/php-persistence` exceptions carry no PDO `errorInfo`. See
+  the [Package Reference](../../ELIGIBILITY_PACKAGE_REFERENCE.md) for the
+  complete failure contract.
 - Own the outer transaction when Eligibility mutation is composed with a larger
   Host operation.
 - Combine the Eligibility decision with the Host domain's own lifecycle and
@@ -647,7 +659,7 @@ as Integration and the Consumer Harness.
 |---|---|
 | [`basic-evaluation.php`](../../examples/basic-evaluation.php) | PDO wiring, one Rule, and one Subject decision. |
 | [`batch-evaluation.php`](../../examples/batch-evaluation.php) | Ordered `SubjectCollection` and `decideMany()`. |
-| [`management-lifecycle.php`](../../examples/management-lifecycle.php) | Create, inspect, criteria reads, active dimensions, effect, deactivate, and reactivate. |
+| [`management-lifecycle.php`](../../examples/management-lifecycle.php) | Create, inspect, criteria reads, active dimensions, the Rule lifecycle summary, effect, deactivate, reactivate, and Subject cleanup. |
 | [`replace-dimension-rules.php`](../../examples/replace-dimension-rules.php) | Atomic complete-dimension replacement and Host-owned transaction participation. |
 | [`persistence-wiring.php`](../../examples/persistence-wiring.php) | Caller-owned PDO → `PdoEligibilityRuntimeFactory` → Management / Evaluation service interfaces. |
 | [`exception-handling.php`](../../examples/exception-handling.php) | Typed package exception handling without a database. |

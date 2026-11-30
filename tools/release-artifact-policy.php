@@ -39,7 +39,17 @@ const RELEASE_ARTIFACT_CONSUMER_DOCUMENTS = [
 const RELEASE_ARTIFACT_PATH_REPOSITORY_VERSION = 'dev-local';
 
 /**
+ * Validates an exact SemVer release target and describes how Composer installs it.
+ *
+ * Accepts MAJOR.MINOR.PATCH with an optional `-alpha.N`, `-beta.N`, or `-rc.N`
+ * pre-release identifier. Build metadata, ranges, prefixes, and stability
+ * flags are rejected. `stabilityFlag` is the Composer flag a default-stability
+ * root needs for the exact target (`@RC`, `@beta`, `@alpha`, or empty for a
+ * Stable target); `label` is the lifecycle wording the presentation uses.
+ *
  * @return array{version: string, stabilityFlag: string, label: string}
+ *
+ * @throws InvalidArgumentException When the target is not an exact supported SemVer version.
  */
 function releaseArtifactTarget(string $version): array
 {
@@ -366,6 +376,16 @@ function releaseArtifactSecurityViolations(array $target, string $root): array
     return $violations;
 }
 
+/**
+ * Textual policy guard for pre-release patterns in a Composer constraint.
+ *
+ * True when the constraint contains a `@dev`, `@alpha`, `@beta`, or `@RC`
+ * stability flag, a version with a `-dev`, `-alpha`, `-beta`, `-rc`, `-a`, or
+ * `-b` suffix, or a `dev-` branch name, anywhere in the string, including one
+ * alternative of an `||` constraint. It does not run the Composer resolver
+ * and does not prove whether the constraint resolves with default stability;
+ * tools/simulate-candidate-install.sh provides that resolution evidence.
+ */
 function releaseArtifactConstraintRequiresPreRelease(string $constraint): bool
 {
     return preg_match('/@(?:dev|alpha|beta|rc)\b|-(?:dev|alpha|beta|rc|a|b)[0-9.]*\b|\bdev-/i', $constraint) === 1;
@@ -420,6 +440,10 @@ function releaseArtifactComposerRequireCommands(string $contents): array
 }
 
 /**
+ * Returns the index of the first token after leading Composer options.
+ *
+ * `-d` and `--working-dir` consume the following token as their value.
+ *
  * @param list<string> $tokens
  */
 function releaseArtifactSkipComposerOptions(array $tokens, int $index): int
@@ -485,6 +509,15 @@ function releaseArtifactConsumerDocuments(string $root): array
     return $documents;
 }
 
+/**
+ * Reads a regular file of the extracted archive.
+ *
+ * Returns null when the path is missing, is not a regular file, is a symbolic
+ * link, or cannot be read. Callers that need the file (`composer.json`,
+ * `README.md`, `CHANGELOG.md`, `SECURITY.md`) report null as a missing-file
+ * violation. The consumer-document scan skips a null optional document; the
+ * archive check in tools/check-release-archives.sh owns the required-file set.
+ */
 function releaseArtifactRead(string $root, string $path): ?string
 {
     $file = $root . '/' . $path;

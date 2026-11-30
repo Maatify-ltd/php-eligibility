@@ -23,11 +23,16 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - With `PDO::ERRMODE_SILENT` or `PDO::ERRMODE_WARNING`, a statement failure
-  that PDO reports without throwing in the direct PDO adapters now raises a
-  `PDOException` carrying the driver's `errorInfo` instead of reporting
-  success, an empty result, or a missing Rule. The command adapter applies the
-  documented typed-conflict mapping to these failures. The caller keeps control
-  of the error mode and of any outer transaction.
+  that PDO reports without throwing in a statement Eligibility runs directly
+  now raises a `PDOException` carrying the driver's `errorInfo` instead of
+  reporting success, an empty result, or a missing Rule. The command adapter
+  applies the documented typed-conflict mapping to these failures. Paginated
+  management reads raise the shared `PaginationExecutionException`, and a
+  failed transaction start, commit, savepoint, or savepoint release raises the
+  shared `TransactionExecutionException`. The
+  [Package Reference](ELIGIBILITY_PACKAGE_REFERENCE.md) lists the outcome per
+  component, including best-effort cleanup after an earlier failure. The
+  caller keeps control of the error mode and of any outer transaction.
 
 ## [1.0.0-rc.3] - 2026-11-15
 

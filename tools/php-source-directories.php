@@ -30,6 +30,8 @@ function packagePhpSourceRoots(string $repository): array
  *
  * @param list<string> $roots
  * @return list<SplFileInfo>
+ *
+ * @throws InvalidArgumentException When a root is neither a file nor a directory.
  */
 function packagePhpSourceFiles(array $roots): array
 {
