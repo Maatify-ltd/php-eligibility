@@ -15,9 +15,11 @@ use SplFileInfo;
 
 /**
  * Exercises tools/check-release-archives.sh end to end on a deterministic,
- * test-owned Git repository. Each rejected specimen is a committed tree, so the
- * verifier's byte comparison with the commit passes and the rejection comes from
- * the release presentation or Composer contract.
+ * test-owned Git repository. Each rejected specimen is a committed tree, so
+ * every archived file equals its blob. A presentation or Composer specimen is
+ * rejected after the structural checks pass; a distribution-set specimen is
+ * rejected for the missing file after the remaining files match; a prohibited
+ * path is rejected before any archive is built.
  */
 final class ReleaseArtifactVerificationTest extends TestCase
 {
@@ -125,7 +127,7 @@ final class ReleaseArtifactVerificationTest extends TestCase
      */
     #[Test]
     #[DataProvider('invalidQualificationStates')]
-    public function rejectsAByteIdenticalArtifactWithAnInvalidQualificationState(array $edits, array $files, string $violation): void
+    public function rejectsEachCommittedInvalidQualificationStateForItsOwnReason(array $edits, array $files, string $violation): void
     {
         foreach ($edits as $path => [$search, $replace]) {
             $contents = $this->read($path);

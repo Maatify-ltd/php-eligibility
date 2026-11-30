@@ -79,11 +79,21 @@ final class ReleaseArchiveInventoryTest extends TestCase
     #[Test]
     public function rejectsDistributedPathsThatAreNotRegularFiles(): void
     {
-        $result = releaseArchiveInventory([self::entry('src/Link.php', '120000'), 'commit ' . self::BLOB]);
+        $symlink = releaseArchiveInventory([self::entry('src/Link.php', '120000')]);
         $submodule = releaseArchiveInventory(['160000 commit ' . self::BLOB . "\tlibs/dependency"]);
 
-        self::assertSame(['distributed path is not a regular file: src/Link.php (mode 120000)', 'unrecognized tree entry: commit ' . self::BLOB], $result['violations']);
+        self::assertSame(['distributed path is not a regular file: src/Link.php (mode 120000)'], $symlink['violations']);
         self::assertSame(['distributed path is not a regular file: libs/dependency (mode 160000)'], $submodule['violations']);
+        self::assertSame([], $symlink['inventory']);
+        self::assertSame([], $submodule['inventory']);
+    }
+
+    #[Test]
+    public function rejectsAnUnrecognizedTreeEntry(): void
+    {
+        $result = releaseArchiveInventory(['commit ' . self::BLOB]);
+
+        self::assertSame(['unrecognized tree entry: commit ' . self::BLOB], $result['violations']);
         self::assertSame([], $result['inventory']);
     }
 
