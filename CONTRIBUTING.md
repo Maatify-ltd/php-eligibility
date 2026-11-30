@@ -82,8 +82,13 @@ Integration suite twice, the two-run Consumer Verification Harness, and the
 standalone-example smoke gate. Each invocation provisions and tears down its
 own disposable Compose state.
 
-`composer check:style` runs syntax lint and the checked-in PER-CS rules on the
-same package-owned PHP directories and fixer configuration. CI uses PHP 8.4
+`composer check:style` runs syntax lint, the PER Coding Style 3.1 supplement
+(`tools/php-style-supplement.php`), and the checked-in PHP-CS-Fixer rules on the
+same package-owned PHP files. The fixer's newest preset is `@PER-CS3x0`; the
+supplement verifies the PER Coding Style 3.1 obligations that preset does not:
+`clone()` parentheses, switch case structure and termination, empty-body
+closures, anonymous-class attributes, `protected` members of enums, and
+multi-line array brackets placed apart from their owner. CI uses PHP 8.4
 for the syntax compatibility check. Run the same command under PHP 8.4 to
 reproduce that floor locally. When running the command on PHP 8.5, the lint
 also rejects the PHP 8.5 pipe operator in package source.
