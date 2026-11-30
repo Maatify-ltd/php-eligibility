@@ -22,6 +22,11 @@ jobs:
     name: Composer contract
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # Exact release target prepared on this branch. After this target is
+      # published, reconcile this verification with the historical archive
+      # contract in std-ci-workflow section 2.5 in the same change.
+      RAV_TARGET: '1.0.0-rc.4'
     steps:
       - name: Checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -45,6 +50,12 @@ jobs:
         run: tools/check-composer-php-boundaries.sh
       - name: Verify Git and Composer release archives
         run: tools/check-release-archives.sh
+      - name: Release Artifact Verification for the exact target
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          tools/check-release-archives.sh --rav "$RAV_TARGET" "$GITHUB_SHA"
+      - name: Simulate exact-target install with default stability
+        run: tools/simulate-candidate-install.sh "$RAV_TARGET" "$GITHUB_SHA"
       - name: Resolve current compatible dependencies
         run: |
           env -u COMPOSER_NO_AUDIT composer update \

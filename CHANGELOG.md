@@ -16,6 +16,18 @@ All notable changes to this project will be documented in this file.
   RC.1 before upgrading. Directly constructed pagination DTOs now reject sort
   identifiers with a trailing line feed. See the
   [upgrade notes](docs/guides/USAGE_GUIDE.md#upgrading-from-eligibility-rc3).
+- Adopt the pinned engineering standards revision. Release verification now
+  checks the archive, Composer manifest, and release presentation for an exact
+  target and commit.
+
+### Fixed
+
+- With `PDO::ERRMODE_SILENT` or `PDO::ERRMODE_WARNING`, a statement failure
+  that PDO reports without throwing in the direct PDO adapters now raises a
+  `PDOException` carrying the driver's `errorInfo` instead of reporting
+  success, an empty result, or a missing Rule. The command adapter applies the
+  documented typed-conflict mapping to these failures. The caller keeps control
+  of the error mode and of any outer transaction.
 
 ## [1.0.0-rc.3] - 2026-11-15
 

@@ -132,9 +132,45 @@ Report suspected vulnerabilities privately via the
 channel described in [SECURITY.md](SECURITY.md). Do not file them as public
 issues.
 
-Run `tools/check-composer-php-boundaries.sh` to check the PHP constraint using Composer.
-Run `tools/check-release-archives.sh <commit>` from a Git checkout to inspect both
-release archives for that commit. With no argument, the command uses `HEAD`.
-For pre-publication RC.3 qualification, run
-`tools/check-release-archives.sh --qualify-rc3 <commit>` to verify the release
-presentation, including the undated CHANGELOG heading.
+## Release verification
+
+Run these commands from a Git checkout. CI runs the same commands in the
+`Composer contract` job of `ci-quality`.
+
+- `tools/check-composer-php-boundaries.sh` checks the PHP constraint using
+  Composer.
+- `tools/check-release-archives.sh [commit]` builds the Git and Composer
+  archives of the commit (default `HEAD`). `tools/release-archive-inventory.php`
+  derives the expected distribution inventory from the commit with its own
+  exclusion policy, independent of `.gitattributes` and `archive.exclude`, and
+  fails closed on paths that must never be distributed, such as environment
+  files, private keys, credential files, lock files, and local configuration.
+  Each archive must contain exactly that inventory, with every file equal to
+  the commit's blob and the same executable bit. The path policy does not
+  replace semantic secret review.
+- `tools/check-release-archives.sh --rav <exact-version> <full-commit-sha>` is
+  Release Artifact Verification. It adds these checks from
+  `tools/release-artifact-policy.php` to the archive check:
+  - the Composer manifest, with no committed `version` field and no
+    pre-release dependency opt-in;
+  - the README target identity and exact install command;
+  - install commands and links in the consumer documents, including commands
+    continued across lines, global options before the subcommand, and an
+    abbreviated `require`. A Composer command for the package whose
+    subcommand cannot be determined fails;
+  - the undated CHANGELOG target section; and
+  - the SECURITY release-candidate wording.
+
+  CI passes the target configured as `RAV_TARGET` in
+  `.github/workflows/ci-quality.yml` and the checked-out commit. Claims whose
+  truth depends on context still need the semantic review recorded with the
+  qualification evidence.
+- `tools/simulate-candidate-install.sh <exact-version> <full-commit-sha>`
+  installs the commit's archive as the exact target from a fresh Composer root
+  with default stability and isolated Composer home and cache. It requires
+  network access to Packagist and proves that every runtime dependency
+  resolves to a Stable release. It is not Published Artifact Verification.
+
+The RC.3 qualification and published artifact verification are recorded in
+[#42](https://github.com/Maatify-ltd/php-eligibility/pull/42) for tag
+`v1.0.0-rc.3`. This repository does not retain a historical RC.3 archive check.
