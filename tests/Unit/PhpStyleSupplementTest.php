@@ -7,12 +7,6 @@ namespace Maatify\Eligibility\Tests\Unit;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use SplFileInfo;
-
-use function Maatify\Eligibility\Tools\packagePhpSourceFiles;
-use function Maatify\Eligibility\Tools\packagePhpSourceRoots;
-
-require_once __DIR__ . '/../../tools/php-source-directories.php';
 
 /**
  * Runs fixtures for each PER Coding Style 3.1 obligation that the `@PER-CS3x0`
@@ -29,10 +23,10 @@ final class PhpStyleSupplementTest extends TestCase
     {
         $fixtures = glob(__DIR__ . '/../Fixtures/PerCs31/*.php') ?: [];
         self::assertCount(2, $fixtures);
-        $scope = array_map(
-            static fn(SplFileInfo $file): string|false => $file->getRealPath(),
-            packagePhpSourceFiles(packagePhpSourceRoots(dirname(__DIR__, 2))),
-        );
+        // The style command's own file discovery, run in a separate process.
+        [$listExitCode, $listing] = $this->execute([PHP_BINARY, __DIR__ . '/../../tools/php-lint.php', '--list-files']);
+        self::assertSame(0, $listExitCode, $listing);
+        $scope = array_map(static fn(string $file): string|false => realpath($file), explode("\n", trim($listing)));
         foreach ($fixtures as $fixture) {
             $path = realpath($fixture);
             self::assertIsString($path);
