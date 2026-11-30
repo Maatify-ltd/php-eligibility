@@ -149,16 +149,22 @@ Run these commands from a Git checkout. CI runs the same commands in the
   the commit's blob and the same executable bit. The path policy does not
   replace semantic secret review.
 - `tools/check-release-archives.sh --rav <exact-version> <full-commit-sha>` is
-  Release Artifact Verification. It adds the Composer manifest and release
-  presentation checks in `tools/release-artifact-policy.php`: the Composer
-  manifest, including the absence of a `version` field, the README target
-  identity and exact install command, consumer-document install commands
-  (including continued lines, global options, and abbreviated `require`;
-  an undeterminable Composer command for the package fails) and links, the undated CHANGELOG target section, and the SECURITY
-  release-candidate wording. CI passes the target configured as `RAV_TARGET`
-  in `.github/workflows/ci-quality.yml` and the checked-out commit. Claims
-  whose truth depends on context still need the semantic review recorded with
-  the qualification evidence.
+  Release Artifact Verification. It adds these checks from
+  `tools/release-artifact-policy.php` to the archive check:
+  - the Composer manifest, with no committed `version` field and no
+    pre-release dependency opt-in;
+  - the README target identity and exact install command;
+  - install commands and links in the consumer documents, including commands
+    continued across lines, global options before the subcommand, and an
+    abbreviated `require`. A Composer command for the package whose
+    subcommand cannot be determined fails;
+  - the undated CHANGELOG target section; and
+  - the SECURITY release-candidate wording.
+
+  CI passes the target configured as `RAV_TARGET` in
+  `.github/workflows/ci-quality.yml` and the checked-out commit. Claims whose
+  truth depends on context still need the semantic review recorded with the
+  qualification evidence.
 - `tools/simulate-candidate-install.sh <exact-version> <full-commit-sha>`
   installs the commit's archive as the exact target from a fresh Composer root
   with default stability and isolated Composer home and cache. It requires
