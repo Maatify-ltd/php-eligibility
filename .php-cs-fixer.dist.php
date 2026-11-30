@@ -20,5 +20,9 @@ return (new Config())
     ->setRiskyAllowed(false)
     ->setRules([
         '@PER-CS3x0' => true,
+        // PER Coding Style 3.1 section 5.2 accepts any clear fall-through
+        // comment; this rule accepts only "no break". The supplement verifies
+        // termination or a clear comment for every non-empty case instead.
+        'no_break_comment' => false,
     ])
     ->setFinder($finder);

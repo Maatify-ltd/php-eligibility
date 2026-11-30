@@ -13,23 +13,29 @@ set -euo pipefail
 # workflow_dispatch):
 #   tools/check-whitespace.sh --tree <commit>
 #
-# The first push to a new default branch has no before-commit (all-zero base);
-# in that case the script falls back to the parent of HEAD, and for a root
-# commit there is no comparison base to check. A range with an empty side is
-# rejected instead of falling back to the working tree.
+# The first push of a branch has no before-commit (all-zero base). That push,
+# like a root commit, has no comparison base, so the whole committed tree of
+# <head> is checked. A range with an empty side is rejected instead of falling
+# back to the working tree.
 
-if [[ "${1:-}" == '--tree' ]]; then
-	if [[ "$#" -ne 2 || -z "$2" ]]; then
-		echo "error: --tree requires exactly one commit" >&2
-		exit 2
-	fi
-	commit="$(git rev-parse --verify "$2^{commit}")"
+check_tree() {
+	local commit
+	commit="$(git rev-parse --verify "$1^{commit}")"
+	local empty_tree
 	empty_tree="$(git hash-object -t tree /dev/null)"
 	if ! git diff --check --no-color "$empty_tree" "$commit"; then
 		echo "error: whitespace defects found in the committed tree of ${commit}" >&2
 		exit 1
 	fi
 	echo "Whitespace check passed for the committed tree of ${commit}"
+}
+
+if [[ "${1:-}" == '--tree' ]]; then
+	if [[ "$#" -ne 2 || -z "$2" ]]; then
+		echo "error: --tree requires exactly one commit" >&2
+		exit 2
+	fi
+	check_tree "$2"
 	exit 0
 fi
 
@@ -54,11 +60,7 @@ check_range() {
 if [[ -n "$base" && -n "$head" ]]; then
 	zeros="0000000000000000000000000000000000000000"
 	if [[ "$base" == "$zeros" ]]; then
-		if git rev-parse "$head^" >/dev/null 2>&1; then
-			check_range "$head^" "$head"
-			exit 0
-		fi
-		echo "Whitespace check passed: no comparison base exists for the root commit."
+		check_tree "$head"
 		exit 0
 	fi
 	check_range "$base" "$head"

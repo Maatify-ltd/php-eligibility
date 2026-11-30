@@ -86,9 +86,14 @@ own disposable Compose state.
 (`tools/php-style-supplement.php`), and the checked-in PHP-CS-Fixer rules on the
 same package-owned PHP files. The fixer's newest preset is `@PER-CS3x0`; the
 supplement verifies the PER Coding Style 3.1 obligations that preset does not:
-`clone()` parentheses, switch case structure and termination, empty-body
-closures, anonymous-class attributes, `protected` members of enums, and
-multi-line array brackets placed apart from their owner. CI uses PHP 8.4
+`clone()` parentheses, switch case structure and termination in brace and
+`endswitch` syntax, empty-body closures that can become arrow functions,
+attribute placement on structures and anonymous classes, `protected` members
+of enums, and multi-line array brackets placed apart from their owner. The
+fixer's `no_break_comment` rule is disabled because it accepts only the text
+"no break"; the supplement accepts any comment containing "no break" or
+"fall through" (with a space, hyphen, or nothing between the words) and
+requires a termination statement otherwise. CI uses PHP 8.4
 for the syntax compatibility check. Run the same command under PHP 8.4 to
 reproduce that floor locally. When running the command on PHP 8.5, the lint
 also rejects the PHP 8.5 pipe operator in package source.

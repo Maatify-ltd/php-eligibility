@@ -12,10 +12,11 @@ declare(strict_types=1);
  * PHP-CS-Fixer, on the same package-owned PHP files. The fixer configuration
  * uses `@PER-CS3x0`, the newest preset the fixer provides. This verifier covers
  * only the PER Coding Style 3.1 obligations that the preset was shown not to
- * verify: clone() parentheses (4.7), switch case structure (5.2), empty-body
- * closures (7), anonymous-class attributes (8), protected members of enums (9),
- * and multi-line array brackets (11). Obligations the preset or the PHP 8.4
- * syntax floor already verify are not repeated here.
+ * verify: clone() parentheses (4.7), switch case structure and termination
+ * (5.2, replacing the fixer's `no_break_comment`), empty-body closures (7),
+ * anonymous-class and structure attribute placement (8 and 12.2), protected
+ * members of enums (9), and multi-line array brackets (11). Obligations the
+ * preset or the PHP 8.4 syntax floor already verify are not repeated here.
  */
 
 namespace Maatify\Eligibility\Tools;
@@ -31,6 +32,7 @@ function perCs31SupplementViolations(string $source): array
 {
     $tokens = perCs31Tokens($source);
     $pairs = perCs31Pairs($tokens);
+    $enclosing = perCs31EnclosingOpeners($tokens);
     $lines = explode("\n", str_replace("\r\n", "\n", $source));
     $violations = [];
     foreach ($tokens as $index => $token) {
@@ -53,8 +55,8 @@ function perCs31SupplementViolations(string $source): array
                 }
 
                 break;
-            case T_NEW:
-                $violations = [...$violations, ...perCs31AnonymousClassViolations($tokens, $pairs, $lines, $index)];
+            case T_ATTRIBUTE:
+                $violations = [...$violations, ...perCs31AttributePlacementViolations($tokens, $pairs, $enclosing, $lines, $index)];
 
                 break;
             case T_ENUM:
@@ -121,6 +123,32 @@ function perCs31Pairs(array $tokens): array
 }
 
 /**
+ * Maps each token to the type of its innermost enclosing bracket, brace, or
+ * attribute block, or null at the top level.
+ *
+ * @param list<array{type: int|string, text: string, line: int}> $tokens
+ * @return array<int, int|string|null>
+ */
+function perCs31EnclosingOpeners(array $tokens): array
+{
+    $enclosing = [];
+    $stack = [];
+    foreach ($tokens as $index => $token) {
+        $type = $token['type'];
+        if (in_array($type, [')', ']', '}'], true) && $stack !== []) {
+            array_pop($stack);
+        }
+
+        $enclosing[$index] = $stack === [] ? null : $stack[array_key_last($stack)];
+        if (in_array($type, ['(', '[', '{', T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES, T_ATTRIBUTE], true)) {
+            $stack[] = $type;
+        }
+    }
+
+    return $enclosing;
+}
+
+/**
  * @param list<array{type: int|string, text: string, line: int}> $tokens
  */
 function perCs31IsTrivia(array $tokens, int $index): bool
@@ -182,10 +210,14 @@ function perCs31Violation(array $token, string $message): string
 }
 
 /**
- * Applies the switch rules that the preset does not verify: the case line
- * content, multi-line case conditions, braces around a case body, and the
- * terminating statement of the final non-empty case. Alternative-syntax
- * switches are outside the package style and are not inspected.
+ * Applies the section 5.2 switch rules that the preset does not verify, for
+ * brace and alternative (`endswitch`) syntax: the case line content,
+ * multi-line case conditions, braces around a case body, and case
+ * termination. Every non-empty case MUST end with a break, return, or similar
+ * termination statement; a non-final case MAY fall through instead when its
+ * body contains a clear comment (see perCs31IsFallThroughComment()). The
+ * fixer's `no_break_comment` rule is disabled because it accepts only the
+ * text "no break" and rejects other clear comments the standard allows.
  *
  * @param list<array{type: int|string, text: string, line: int}> $tokens
  * @param array<int, int> $pairs
@@ -193,20 +225,24 @@ function perCs31Violation(array $token, string $message): string
  */
 function perCs31SwitchViolations(array $tokens, array $pairs, int $switch): array
 {
-    $open = perCs31NextCode($tokens, $switch);
-    if ($open === null || $tokens[$open]['type'] !== '(' || !isset($pairs[$open])) {
+    $body = perCs31SwitchBody($tokens, $pairs, $switch);
+    if ($body === null) {
         return [];
     }
 
-    $body = perCs31NextCode($tokens, $pairs[$open]);
-    if ($body === null || $tokens[$body]['type'] !== '{' || !isset($pairs[$body])) {
-        return [];
-    }
-
+    [$start, $end] = $body;
     $violations = [];
     $sections = [];
-    $end = $pairs[$body];
-    for ($index = $body + 1; $index < $end; ++$index) {
+    for ($index = $start + 1; $index < $end; ++$index) {
+        if ($tokens[$index]['type'] === T_SWITCH) {
+            $nested = perCs31SwitchBody($tokens, $pairs, $index);
+            if ($nested !== null) {
+                $index = $nested[1];
+            }
+
+            continue;
+        }
+
         if (isset($pairs[$index])) {
             $index = $pairs[$index];
 
@@ -232,18 +268,98 @@ function perCs31SwitchViolations(array $tokens, array $pairs, int $switch): arra
         $index = $colon;
     }
 
-    if ($sections !== []) {
-        $last = $sections[array_key_last($sections)];
-        $statement = perCs31LastStatementStart($tokens, $pairs, $last['colon'], $last['end']);
-        if ($statement !== null && !in_array($tokens[$statement]['type'], [T_BREAK, T_CONTINUE, T_RETURN, T_THROW, T_EXIT, T_GOTO], true)) {
+    $lastSection = array_key_last($sections);
+    foreach ($sections as $position => $section) {
+        $statement = perCs31LastStatementStart($tokens, $pairs, $section['colon'], $section['end']);
+        if ($statement === null || in_array($tokens[$statement]['type'], [T_BREAK, T_CONTINUE, T_RETURN, T_THROW, T_EXIT, T_GOTO], true)) {
+            continue;
+        }
+
+        if ($position === $lastSection) {
             $violations[] = perCs31Violation(
                 $tokens[$statement],
                 'The final non-empty case MUST end with a break, return, or similar termination statement (PER-CS 3.1 section 5.2).',
+            );
+        } elseif (!perCs31SectionHasFallThroughComment($tokens, $section['colon'], $section['end'])) {
+            $violations[] = perCs31Violation(
+                $tokens[$statement],
+                'A non-empty case MUST end with a termination statement or include a clear fall-through comment such as "No break" or "Deliberate fall-through" (PER-CS 3.1 section 5.2).',
             );
         }
     }
 
     return $violations;
+}
+
+/**
+ * Returns the token range that delimits a switch body: its braces, or the
+ * colon and the matching `endswitch` of the alternative syntax.
+ *
+ * @param list<array{type: int|string, text: string, line: int}> $tokens
+ * @param array<int, int> $pairs
+ * @return array{int, int}|null
+ */
+function perCs31SwitchBody(array $tokens, array $pairs, int $switch): ?array
+{
+    $open = perCs31NextCode($tokens, $switch);
+    if ($open === null || $tokens[$open]['type'] !== '(' || !isset($pairs[$open])) {
+        return null;
+    }
+
+    $body = perCs31NextCode($tokens, $pairs[$open]);
+    if ($body === null) {
+        return null;
+    }
+
+    if ($tokens[$body]['type'] === '{') {
+        return isset($pairs[$body]) ? [$body, $pairs[$body]] : null;
+    }
+
+    if ($tokens[$body]['type'] !== ':') {
+        return null;
+    }
+
+    for ($index = $body + 1; isset($tokens[$index]); ++$index) {
+        if ($tokens[$index]['type'] === T_SWITCH) {
+            $nested = perCs31SwitchBody($tokens, $pairs, $index);
+            if ($nested !== null) {
+                $index = $nested[1];
+            }
+        } elseif (isset($pairs[$index])) {
+            $index = $pairs[$index];
+        } elseif ($tokens[$index]['type'] === T_ENDSWITCH) {
+            return [$body, $index];
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Reports whether a case body contains a clear fall-through comment.
+ *
+ * Accepted wording is deterministic: "no break" (with a space, hyphen, or
+ * nothing between the words) or "fall through" / "fall-through" /
+ * "fallthrough", including "falls" and "falling", in any letter case. This
+ * covers the examples section 5.2 gives ("No break", "Deliberate
+ * fall-through") and the fixer's former "no break" text.
+ *
+ * @param list<array{type: int|string, text: string, line: int}> $tokens
+ */
+function perCs31SectionHasFallThroughComment(array $tokens, int $colon, int $end): bool
+{
+    for ($index = $colon + 1; $index < $end; ++$index) {
+        if (in_array($tokens[$index]['type'], [T_COMMENT, T_DOC_COMMENT], true) && perCs31IsFallThroughComment($tokens[$index]['text'])) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function perCs31IsFallThroughComment(string $comment): bool
+{
+    return preg_match('/\bno[\s-]?break\b|\bfall(?:s|ing)?[\s-]?through\b/i', $comment) === 1;
 }
 
 /**
@@ -400,41 +516,106 @@ function perCs31EmptyClosureViolation(array $tokens, array $pairs, int $function
 }
 
 /**
+ * Applies attribute placement for a run of attribute blocks that starts at
+ * $attribute and describes the next structure, when the run spans more than
+ * one line (sections 8 and 12.2): each block starts its own line; no blank
+ * line separates a docblock, the blocks, and the structure; and on an
+ * anonymous class the first block starts on the line after `new`, indented
+ * once, with the class declaration at the same indentation, even when the
+ * source is on one line. Attributes inside a parameter or argument list are
+ * left to the preset, which verifies them, and any other run on a single line
+ * is outside this multi-line rule.
+ *
  * @param list<array{type: int|string, text: string, line: int}> $tokens
  * @param array<int, int> $pairs
+ * @param array<int, int|string|null> $enclosing
  * @param list<string> $lines
  * @return list<string>
  */
-function perCs31AnonymousClassViolations(array $tokens, array $pairs, array $lines, int $new): array
+function perCs31AttributePlacementViolations(array $tokens, array $pairs, array $enclosing, array $lines, int $attribute): array
 {
-    $attribute = perCs31NextCode($tokens, $new);
-    if ($attribute === null || $tokens[$attribute]['type'] !== T_ATTRIBUTE || !isset($pairs[$attribute])) {
+    $previous = perCs31PreviousCode($tokens, $attribute);
+    if ($previous !== null && $tokens[$previous]['type'] === ']' && in_array($previous, $pairs, true)) {
+        $opener = array_search($previous, $pairs, true);
+        if ($opener !== false && $tokens[$opener]['type'] === T_ATTRIBUTE) {
+            return [];
+        }
+    }
+
+    if (!isset($pairs[$attribute]) || $enclosing[$attribute] === '(') {
         return [];
     }
 
-    $lastAttribute = $attribute;
-    $class = perCs31NextCode($tokens, $pairs[$attribute]);
-    while ($class !== null && $tokens[$class]['type'] === T_ATTRIBUTE && isset($pairs[$class])) {
-        $lastAttribute = $class;
-        $class = perCs31NextCode($tokens, $pairs[$class]);
+    $blocks = [[$attribute, $pairs[$attribute]]];
+    $structure = perCs31NextCode($tokens, $pairs[$attribute]);
+    while ($structure !== null && $tokens[$structure]['type'] === T_ATTRIBUTE && isset($pairs[$structure])) {
+        $blocks[] = [$structure, $pairs[$structure]];
+        $structure = perCs31NextCode($tokens, $pairs[$structure]);
     }
 
-    if ($class === null || $tokens[$class]['type'] !== T_CLASS) {
+    if ($structure === null) {
         return [];
     }
 
-    $message = 'Anonymous-class attributes MUST start on the line after `new`, indented once, and the class declaration MUST start on a new line at the same indentation (PER-CS 3.1 section 8).';
+    $anonymousClass = $previous !== null && $tokens[$previous]['type'] === T_NEW && $tokens[$structure]['type'] === T_CLASS;
+    if (!$anonymousClass && $tokens[$structure]['line'] === $tokens[$attribute]['line']) {
+        return [];
+    }
+
+    $violations = [];
+    $blank = static function (int $from, int $to) use ($lines): bool {
+        for ($line = $from + 1; $line < $to; ++$line) {
+            if (trim($lines[$line - 1] ?? '') === '') {
+                return true;
+            }
+        }
+
+        return false;
+    };
     $indent = static fn(int $line): int => strlen($lines[$line - 1] ?? '') - strlen(ltrim($lines[$line - 1] ?? ''));
-    $attributeLine = $tokens[$attribute]['line'];
-    $classLine = $tokens[$class]['line'];
-    $valid = $attributeLine > $tokens[$new]['line']
-        && perCs31StartsLine($tokens, $attribute)
-        && $classLine > $tokens[$pairs[$lastAttribute]]['line']
-        && perCs31StartsLine($tokens, $class)
-        && $indent($attributeLine) === $indent($tokens[$new]['line']) + 4
-        && $indent($classLine) === $indent($attributeLine);
 
-    return $valid ? [] : [perCs31Violation($tokens[$new], $message)];
+    $docblock = $attribute - 1;
+    while ($docblock >= 0 && $tokens[$docblock]['type'] === T_WHITESPACE) {
+        --$docblock;
+    }
+
+    if ($docblock >= 0 && $tokens[$docblock]['type'] === T_DOC_COMMENT) {
+        $docblockEnd = $tokens[$docblock]['line'] + substr_count($tokens[$docblock]['text'], "\n");
+        if ($blank($docblockEnd, $tokens[$attribute]['line'])) {
+            $violations[] = perCs31Violation($tokens[$attribute], 'A docblock MUST be followed by its attributes without a blank line (PER-CS 3.1 section 12.2).');
+        }
+    }
+
+    foreach ($blocks as $position => [$start, $close]) {
+        if (!perCs31StartsLine($tokens, $start)) {
+            $violations[] = perCs31Violation($tokens[$start], 'Attribute blocks in a multi-line context MUST each start on their own line (PER-CS 3.1 section 12.2).');
+        }
+
+        $next = $blocks[$position + 1][0] ?? $structure;
+        if ($blank($tokens[$close]['line'], $tokens[$next]['line'])) {
+            $violations[] = perCs31Violation($tokens[$next], 'No blank line may separate attribute blocks or the attributes and the structure they describe (PER-CS 3.1 section 12.2).');
+        }
+    }
+
+    if ($anonymousClass) {
+        $newLine = $tokens[$previous]['line'];
+        $blockIndent = $indent($newLine) + 4;
+        $valid = $tokens[$attribute]['line'] === $newLine + 1
+            && perCs31StartsLine($tokens, $structure)
+            && $indent($tokens[$structure]['line']) === $blockIndent;
+        foreach ($blocks as [$start]) {
+            $valid = $valid && $indent($tokens[$start]['line']) === $blockIndent;
+        }
+
+        if (!$valid) {
+            $violations[] = perCs31Violation(
+                $tokens[$previous],
+                'Anonymous-class attributes MUST start on the line after `new`, indented once, and the class declaration MUST start on a new line at the same indentation (PER-CS 3.1 section 8).',
+            );
+        }
+    }
+
+    return $violations;
 }
 
 /**
