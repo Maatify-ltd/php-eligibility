@@ -12,10 +12,15 @@ declare(strict_types=1);
  * rather than the development vendor directory with test namespaces. The
  * examples discovered in the source tree must all be present in the isolated
  * root and all run. The isolated root is removed before any PASS result, and a
- * failed removal fails the run without hiding an earlier failure.
+ * failed removal, including one that throws, fails the run without hiding an
+ * earlier failure. Clearing state after a failed example never replaces that
+ * example's failure.
  */
 
+use function Maatify\Eligibility\Tools\smokeCleanupFailure;
+use function Maatify\Eligibility\Tools\smokeExampleFailure;
 use function Maatify\Eligibility\Tools\smokeExampleInventory;
+use function Maatify\Eligibility\Tools\smokeFollowUp;
 use function Maatify\Eligibility\Tools\smokeOutcome;
 use function Maatify\Eligibility\Tools\smokeRemoveOwnedTree;
 use function Maatify\Eligibility\Tools\smokeRunProcess;
@@ -62,12 +67,15 @@ try {
         $pdo = connect();
         clearState($pdo);
         $result = smokeRunProcess([PHP_BINARY, $isolated . '/examples/' . $example], $isolated);
-        clearState($pdo);
-        if ($result['code'] !== 0) {
-            throw new RuntimeException($example . " exited {$result['code']}\n" . $result['output']);
-        }
-        if (preg_match('/^SKIP:/m', $result['output']) === 1) {
-            throw new RuntimeException($example . ' unexpectedly emitted SKIP in canonical smoke mode.');
+        $exampleFailure = smokeFollowUp(
+            smokeExampleFailure($example, $result),
+            static function () use ($pdo): void {
+                clearState($pdo);
+            },
+            'Clearing the example state after ' . $example,
+        );
+        if ($exampleFailure !== null) {
+            throw new RuntimeException($exampleFailure);
         }
         $passed++;
         echo 'EXAMPLE_PASS=' . $example . PHP_EOL;
@@ -78,7 +86,10 @@ try {
     $primaryFailure = $failure->getMessage();
 }
 
-$outcome = smokeOutcome($primaryFailure, $isolated === null || smokeRemoveOwnedTree($isolated), (string) $isolated);
+$outcome = smokeOutcome(
+    $primaryFailure,
+    $isolated === null ? null : smokeCleanupFailure(static fn(): bool => smokeRemoveOwnedTree($isolated), $isolated),
+);
 foreach ($outcome['errors'] as $error) {
     fwrite(STDERR, 'EXAMPLES_ERROR=' . $error . PHP_EOL);
 }
