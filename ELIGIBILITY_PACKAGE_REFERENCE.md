@@ -2,11 +2,15 @@
 
 ## Status
 
-This document owns the RC.3 target’s public behavior and complete Public Runtime
-API inventory. It includes the new shared Persistence RC trial. For published
-`v1.0.0-rc.2`, use the [reference at that tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/ELIGIBILITY_PACKAGE_REFERENCE.md).
+This document defines the public behavior and complete Public Runtime API
+inventory of the `1.0.0-rc.4` target, unpublished at qualification. References
+to RC.3 below identify the behavior carried forward from that release. The
+[Persistence dependency section](#persistence-dependency-and-transaction-ownership)
+records the target's transition to Stable Persistence. For published release
+contracts, see the references at the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.3/ELIGIBILITY_PACKAGE_REFERENCE.md)
+and the [RC.2 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/ELIGIBILITY_PACKAGE_REFERENCE.md).
 
-The RC.3 implementation MUST conform to the boundaries, invariants, decision semantics, lifecycle rules, ordering rules, and operational contracts defined here. Changes to these semantics require an explicit documentation decision before implementation changes are accepted.
+The implementation MUST conform to the boundaries, invariants, decision semantics, lifecycle rules, ordering rules, and operational contracts defined here. Changes to these semantics require an explicit documentation decision before implementation changes are accepted.
 
 This document freezes externally observable behavior without prematurely freezing internal class names, table names, column names, indexes, or framework-specific wiring.
 
@@ -843,7 +847,7 @@ The operation MUST be atomic from the caller's perspective and preserve Rule nat
 
 This prevents every Host from implementing its own unsafe `delete all then insert` synchronization routine while preserving the canonical reversible lifecycle.
 
-The package MUST coordinate correctly with an existing Host transaction when the Host composes Eligibility mutation with a larger domain operation. Eligibility delegates generic transaction/savepoint mechanics to the shared `maatify/php-persistence` RC API through `SavepointTransactionRunnerInterface`; the command/mutation adapters and runner MUST use the same PDO connection. The transaction participation contract is:
+The package MUST coordinate correctly with an existing Host transaction when the Host composes Eligibility mutation with a larger domain operation. Eligibility delegates generic transaction/savepoint mechanics to the shared `maatify/php-persistence` API through `SavepointTransactionRunnerInterface`; the command/mutation adapters and runner MUST use the same PDO connection. The transaction participation contract is:
 
 - when no transaction is active on the shared runner's PDO boundary, `PdoSavepointTransactionRunner` owns the transaction for this multi-step operation: it begins the transaction, commits only after the complete replacement succeeds, and rolls back only while that transaction remains active;
 - when an outer Host transaction is already active on the same PDO boundary, the shared runner uses an operation-local savepoint and MUST NOT commit or fully roll back the Host transaction; the Host owns the outer commit/rollback;
@@ -908,6 +912,37 @@ The exception ownership contract required by the adopted package standards is:
 - a known domain or storage condition MAY be converted to a named Eligibility exception only when the package owns that semantic classification. A duplicate-key conversion requires documented driver-specific evidence; SQLSTATE class `23` alone is insufficient, and nullable driver error metadata MUST be handled safely;
 - any `PDOException` or `Throwable` not explicitly classified by such evidence MUST propagate unchanged. Blind catch-all wrapping is forbidden. When a semantic wrapper is used, it MUST preserve the original throwable as `previous` where supported;
 - repository and read operations MUST never swallow storage failures, and service orchestration MUST allow these exceptions to propagate rather than hiding them.
+
+The caller retains control of `PDO::ATTR_ERRMODE`. When PDO throws, the
+package preserves the original failure at its direct PDO boundary. When
+`PDO::ERRMODE_SILENT` or `PDO::ERRMODE_WARNING` reports a statement failure
+without throwing, the outcome depends on which component runs the statement:
+
+- Statements that Eligibility runs directly surface a `PDOException`
+  carrying the driver's `errorInfo`. They cover Rule reads by identity, the
+  Rule lifecycle summary, Evaluation reads, and the command adapter's
+  mutations and Subject coordination locks. The command adapter applies the
+  same documented typed-conflict mapping.
+- The two paginated management reads, `inspectRules()` and
+  `inspectActiveDimensionKeys()`, run their statements in the shared
+  `PdoPaginator`. A reported failure there propagates unchanged as
+  `Maatify\PhpPersistence\Pagination\Exception\PaginationExecutionException`.
+- Replacement and Subject cleanup run their transaction and savepoint control
+  in the shared `PdoSavepointTransactionRunner`. On the success path, a
+  reported failure of `beginTransaction()`, `SAVEPOINT`, `commit()`, or
+  `RELEASE SAVEPOINT` raises
+  `Maatify\PhpPersistence\Transaction\Exception\TransactionExecutionException`.
+  A failed start runs no Eligibility statement, and a failed commit or
+  release is not reported as success. After the operation has already
+  failed, the rollback, `ROLLBACK TO SAVEPOINT`, and `RELEASE SAVEPOINT`
+  cleanup is best effort. A cleanup failure is not reported, the original
+  failure propagates unchanged, and the package does not claim that the work
+  was rolled back. A Host that owns the outer transaction settles it.
+
+The two `maatify/php-persistence` exceptions do not carry PDO `errorInfo`.
+In every error mode, a failed operation cannot report success, an empty
+result, or a missing Rule. The connection's error mode and ownership of any
+Host outer transaction stay with the caller.
 
 Named exception classes and constructor contracts are recorded in the current Public Runtime API inventory; the marker name, shared hierarchy ownership, semantic-conversion boundary, and propagation behavior above are frozen for RC.3.
 
@@ -1254,10 +1289,22 @@ The Host owns:
 
 ## Persistence dependency and transaction ownership
 
-The [checkout trial](docs/decisions/DEC-006-persistence-rc-trial.md) requires `maatify/php-persistence 1.0.0-rc.1` for
-`SavepointTransactionRunnerInterface` and `PdoSavepointTransactionRunner`.
-Eligibility uses that shared runner for replacement and cleanup; it does not
-implement a local generic transaction or savepoint engine.
+The `1.0.0-rc.4` target requires `maatify/php-persistence ^1.0` under
+[DEC-008](docs/decisions/DEC-008-stable-persistence-adoption.md).
+`SavepointTransactionRunnerInterface` and `PdoSavepointTransactionRunner` remain
+the shared transaction boundary for replacement and cleanup. Eligibility owns
+mutation orchestration and Subject coordination locks.
+
+Both paginated management reads continue to return the shared `PageResultDTO`.
+Stable Persistence exposes `Asc` and `Desc` as the case names of the shared
+`SortDirectionEnum`. The `ASC` and `DESC` constants resolve to those cases.
+The backing strings and pagination JSON representation carry forward. PHP
+native serialization contains the case name, so Stable Persistence cannot
+deserialize RC.3 page results stored using the old case names. Direct
+`PageResultDTO` construction now rejects a `sortBy` identifier with a trailing
+line feed. Eligibility-generated identifiers remain canonical. See the
+[upgrade notes](docs/guides/USAGE_GUIDE.md#upgrading-from-eligibility-rc3)
+for Composer and cache migration.
 
 ## Consumer workflow and integration boundary
 
@@ -1271,7 +1318,7 @@ Host Input
   → Observable Result
 ```
 
-This workflow is normative at the responsibility and observable-behavior level. The implemented Public Runtime API inventory below is the authoritative record of the current RC.3 concrete PHP classes, FQCNs, signatures, adapters, and dependency wiring. Documentation MUST NOT invent classes or wiring that are absent from that inventory and the current source.
+This workflow is normative at the responsibility and observable-behavior level. The implemented Public Runtime API inventory below is the authoritative record of the `1.0.0-rc.4` target's concrete PHP classes, FQCNs, signatures, adapters, and dependency wiring. Documentation MUST NOT invent classes or wiring that are absent from that inventory and the current source.
 
 1. The Host validates the external Subject and resolves its business Context. It constructs the canonical typed Subject and immutable Context using the exact string rules and Context shape defined in this reference. Host-owned semantic normalization, such as choosing an uppercase country code, occurs before the package boundary.
 2. The Host calls the public Eligibility API for one Subject or an ordered batch of Subjects. The public operation is conceptually `decide(Subject, Context)` or `decideMany(Subjects, Context)`; these labels describe the frozen capability and do not freeze concrete PHP names.
@@ -1285,13 +1332,13 @@ The Consumer Verification Harness required by the adopted Testing and CI Standar
 
 ## Public Runtime API inventory
 
-This inventory records the public Runtime API currently implemented in the RC.3
-source tree. The entries below describe the current code and capabilities.
+This inventory records the public Runtime API implemented in the
+`1.0.0-rc.4` target. The entries below describe the current code and capabilities.
 The source history is preserved in Git and the release history, not in this
 current API taxonomy. The current inventory covers the model, commands, query contracts, typed
 results, service boundaries, semantic exceptions, concrete runtime services,
 and direct-PDO persistence adapters. The public default PDO runtime
-construction path is part of this current RC.3 contract.
+construction path is part of the `1.0.0-rc.4` target's contract.
 
 ### Model and validation types
 

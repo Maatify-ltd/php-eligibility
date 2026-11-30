@@ -35,7 +35,7 @@
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",
         "maatify/exceptions": "^1.0",
-        "maatify/php-persistence": ">=1.0.0-rc.1 <=1.0.0-rc.1",
+        "maatify/php-persistence": "^1.0",
         "php": ">=8.4.27 <8.5.0 || >=8.5.12 <8.6.0"
     },
     "require-dev": {
@@ -46,7 +46,7 @@
     "scripts": {
         "analyse": "phpstan analyse --memory-limit=1G",
         "check:local": "bash tools/check-local.sh",
-        "check:style": "php-cs-fixer fix --dry-run --diff",
+        "check:style": "@php tools/php-lint.php && php-cs-fixer fix --dry-run --diff",
         "format": "php-cs-fixer fix",
         "lint:php": "@php tools/php-lint.php",
         "check:composer-policy": "php tools/check-composer-policy.php",

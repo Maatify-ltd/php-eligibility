@@ -2,9 +2,9 @@ name: ci-tests
 
 on:
   pull_request:
-    branches: [main, draft/rc-2]
+    branches: [main, draft/rc-2, codex/eligibility-rc4-umbrella]
   push:
-    branches: [main, draft/rc-2]
+    branches: [main, draft/rc-2, codex/eligibility-rc4-umbrella]
   workflow_dispatch:
 
 permissions:

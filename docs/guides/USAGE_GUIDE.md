@@ -5,9 +5,8 @@ It explains what the package provides, which public API surface to choose, what
 to send, what to receive, and which responsibilities remain with the Host.
 
 The root [Package Reference](../../ELIGIBILITY_PACKAGE_REFERENCE.md) remains
-the canonical RC.3 public/runtime/behavioral contract and complete Public Runtime
-API inventory. This guide does not replace it or repeat
-its full acceptance matrix.
+the canonical public runtime and behavioral contract and contains the complete
+Public Runtime API inventory.
 
 ## Overview
 
@@ -22,9 +21,9 @@ defines the meaning of Subject types and Context dimensions, wires the package's
 PDO adapters, manages the package-owned schema, and maps the typed result to its
 own API or UI behavior.
 
-This guide describes the RC.3 target and its shared Persistence RC trial. For
-installed `v1.0.0-rc.2`, see the
-[guide at the published tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/docs/guides/USAGE_GUIDE.md).
+This guide describes the `1.0.0-rc.4` target with Stable Persistence. For
+installed releases, see the guides at the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.3/docs/guides/USAGE_GUIDE.md)
+and the [RC.2 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/docs/guides/USAGE_GUIDE.md).
 
 For local development, install dependencies with Composer before running the
 examples:
@@ -53,6 +52,47 @@ executing the schema. If a variable is absent or a guard fails, the example
 prints `SKIP` and exits without attempting a connection. The examples apply
 the package's `schema/eligibility_rules.sql` asset and use the same PDO
 connection for every Eligibility adapter and the shared transaction runner.
+
+## Upgrading from Eligibility RC.3
+
+Published Eligibility RC.3 pins `maatify/php-persistence 1.0.0-rc.1`. The
+`1.0.0-rc.4` target requires Stable Persistence `^1.0`. Prepare for any cached
+page migration described below before updating your installed dependencies.
+
+1. If Persistence is only a transitive dependency, remove its explicit RC.1
+   entry from your Composer root with
+   `composer remove maatify/php-persistence --no-update`. If the application
+   directly requires Persistence, set a compatible Stable constraint with
+   `composer require 'maatify/php-persistence:^1.0' --no-update`.
+2. Resolve Eligibility and its dependencies together with
+   `--with-all-dependencies` so Composer can replace the locked RC.1. After
+   `1.0.0-rc.4` is published, run
+   `composer require maatify/php-eligibility:1.0.0-rc.4@RC --with-all-dependencies`.
+   For a checkout, configure the path repository described in
+   [Development access](../../README.md#development-access), then run
+   `composer require maatify/php-eligibility:dev-local --with-all-dependencies`.
+3. Verify that `composer show maatify/php-persistence` reports a Stable 1.x
+   version.
+
+Keep the published RC.3 dependency constraints if you continue to use that release.
+
+The following changes apply to callers of `inspectRules()` and
+`inspectActiveDimensionKeys()` or callers that build the shared page DTO
+directly.
+
+- `SortDirectionEnum` now reports `Asc` and `Desc` through `->name`, `cases()`,
+  and case reflection. Existing `SortDirectionEnum::ASC` and
+  `SortDirectionEnum::DESC` references still resolve. Use the backing value
+  (`$page->sortDirection->value`) or the JSON `sort_direction` field for
+  persisted or compared direction codes. Both still expose `ASC` and `DESC`.
+- If you cache complete pages using PHP's native serialization, invalidate
+  and regenerate the entries, or read them while Persistence RC.1 is still
+  installed and migrate to a format that stores the backing value. Stable
+  Persistence cannot decode the old enum case embedded in those pages.
+- If you construct `PageResultDTO` yourself, pass a canonical `sortBy`
+  identifier such as `dimension_key`. Stable Persistence rejects a sort
+  identifier ending in a line feed. Pages returned by Eligibility use
+  canonical identifiers.
 
 ## What Eligibility provides
 
@@ -96,6 +136,23 @@ The Host must:
   database configuration, then pass it to `PdoEligibilityRuntimeFactory`.
 - Use the factory's two service methods for the default Management and
   Evaluation composition; all components use that same PDO connection.
+- Keep the PDO error mode under Host control. A statement failure that PDO
+  reports through a return value in `PDO::ERRMODE_SILENT` or
+  `PDO::ERRMODE_WARNING` still fails the operation:
+  - Statements that Eligibility runs directly raise a `PDOException` that
+    carries the driver's `errorInfo` and follows the same typed-conflict
+    mapping as a thrown PDO failure.
+  - `inspectRules()` and `inspectActiveDimensionKeys()` raise the shared
+    `PaginationExecutionException`.
+  - In `replaceDimensionRules()` and `cleanupSubject()`, a failed transaction
+    start, commit, savepoint, or savepoint release raises the shared
+    `TransactionExecutionException`. When the operation has already failed,
+    rollback cleanup is best effort and the original failure propagates
+    unchanged.
+
+  These two `maatify/php-persistence` exceptions carry no PDO `errorInfo`. See
+  the [Package Reference](../../ELIGIBILITY_PACKAGE_REFERENCE.md) for the
+  complete failure contract.
 - Own the outer transaction when Eligibility mutation is composed with a larger
   Host operation.
 - Combine the Eligibility decision with the Host domain's own lifecycle and
@@ -509,7 +566,7 @@ presentation text in the Host.
 
 ## Production PDO wiring
 
-The RC.3 persistence implementation is direct PDO. The recommended production
+The Eligibility persistence implementation uses direct PDO. The recommended production
 construction path accepts a Host-created PDO and uses the package factory:
 
 ```php
@@ -602,7 +659,7 @@ as Integration and the Consumer Harness.
 |---|---|
 | [`basic-evaluation.php`](../../examples/basic-evaluation.php) | PDO wiring, one Rule, and one Subject decision. |
 | [`batch-evaluation.php`](../../examples/batch-evaluation.php) | Ordered `SubjectCollection` and `decideMany()`. |
-| [`management-lifecycle.php`](../../examples/management-lifecycle.php) | Create, inspect, criteria reads, active dimensions, effect, deactivate, and reactivate. |
+| [`management-lifecycle.php`](../../examples/management-lifecycle.php) | Create, inspect, criteria reads, active dimensions, the Rule lifecycle summary, effect, deactivate, reactivate, and Subject cleanup. |
 | [`replace-dimension-rules.php`](../../examples/replace-dimension-rules.php) | Atomic complete-dimension replacement and Host-owned transaction participation. |
 | [`persistence-wiring.php`](../../examples/persistence-wiring.php) | Caller-owned PDO → `PdoEligibilityRuntimeFactory` → Management / Evaluation service interfaces. |
 | [`exception-handling.php`](../../examples/exception-handling.php) | Typed package exception handling without a database. |

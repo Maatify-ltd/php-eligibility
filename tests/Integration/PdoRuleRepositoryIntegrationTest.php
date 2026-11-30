@@ -7,6 +7,7 @@ namespace Maatify\Eligibility\Tests\Integration;
 use Maatify\Eligibility\Management\Command\CleanupSubjectCommand;
 use Maatify\Eligibility\Management\Command\CreateRuleCommand;
 use Maatify\Eligibility\Management\Command\DeactivateRuleCommand;
+use Maatify\Eligibility\Management\Command\UpdateRuleEffectCommand;
 use Maatify\Eligibility\Management\Criteria\ActiveDimensionKeysCriteria;
 use Maatify\Eligibility\Management\Criteria\RuleCriteria;
 use Maatify\Eligibility\Management\Criteria\RuleLifecycleSummaryCriteria;
@@ -31,6 +32,7 @@ use Maatify\Eligibility\ValueObject\Subject;
 use Maatify\Eligibility\ValueObject\SubjectCollection;
 use Maatify\Exceptions\Exception\MaatifyException;
 use Maatify\PhpPersistence\Pagination\Criteria\PageRequest;
+use Maatify\PhpPersistence\Pagination\Exception\PaginationExecutionException;
 use Maatify\PhpPersistence\Transaction\Repository\PdoSavepointTransactionRunner;
 use PDO;
 use PDOException;
@@ -71,6 +73,128 @@ final class PdoRuleRepositoryIntegrationTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('pdoErrorModes')]
+    public function duplicateCreatePreservesTypedConflictAndHostOwnership(int $mode): void
+    {
+        $command = $this->command('product', '150', 'country', 'EG');
+        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, $mode);
+        $this->pdo->beginTransaction();
+        $this->repository->create($command);
+        $warnings = 0;
+        set_error_handler(static function () use (&$warnings): bool {
+            $warnings++;
+
+            return true;
+        }, E_WARNING);
+
+        try {
+            $this->repository->create($command);
+            self::fail('A rejected duplicate must not return a Rule.');
+        } catch (RuleIdentityConflictException $exception) {
+            self::assertSame('EG', $exception->identity()->dimensionValue);
+            $driverFailure = $exception->getPrevious();
+            self::assertInstanceOf(PDOException::class, $driverFailure);
+            self::assertSame('23000', $driverFailure->errorInfo[0] ?? null);
+            self::assertContains($driverFailure->errorInfo[1] ?? null, [1062, '1062']);
+        } finally {
+            restore_error_handler();
+            self::assertSame($mode, $this->pdo->getAttribute(PDO::ATTR_ERRMODE));
+            self::assertTrue($this->pdo->inTransaction());
+            $this->pdo->rollBack();
+            $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        }
+
+        self::assertSame($mode === PDO::ERRMODE_WARNING ? 1 : 0, $warnings);
+        self::assertNull($this->managementQuery->findByIdentity(new RuleIdentity('product', '150', 'country', 'EG')));
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function pdoErrorModes(): iterable
+    {
+        yield 'exception' => [PDO::ERRMODE_EXCEPTION];
+        yield 'silent' => [PDO::ERRMODE_SILENT];
+        yield 'warning' => [PDO::ERRMODE_WARNING];
+    }
+
+    #[Test]
+    #[DataProvider('silentPdoErrorModes')]
+    public function silentPaginatedReadFailureSurfacesThePersistenceException(int $mode): void
+    {
+        $this->repository->create($this->command('product', '150', 'country', 'EG'));
+        $this->pdo->exec('RENAME TABLE `maa_eligibility_rules` TO `maa_eligibility_rules_hidden`');
+        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, $mode);
+        set_error_handler(static fn(): bool => true, E_WARNING);
+        $subject = new Subject('product', '150');
+        $reads = [
+            'rules' => fn(): mixed => $this->managementQuery->findByCriteria(new RuleCriteria($subject), new PageRequest()),
+            'dimensions' => fn(): mixed => $this->managementQuery->findActiveDimensionKeys(new ActiveDimensionKeysCriteria($subject), new PageRequest()),
+        ];
+
+        try {
+            foreach ($reads as $name => $read) {
+                try {
+                    $read();
+                    self::fail(sprintf('The %s page read must not report a page after a statement failure.', $name));
+                } catch (PaginationExecutionException $failure) {
+                    // The shared paginator reports the failed prepare without PDO errorInfo.
+                    self::assertSame('Failed to prepare pagination query.', $failure->getMessage());
+                }
+            }
+
+            // The direct, non-paginated adapter path keeps the PDO driver evidence.
+            try {
+                $this->managementQuery->findByIdentity(new RuleIdentity('product', '150', 'country', 'EG'));
+                self::fail('A direct read must not report a missing Rule after a statement failure.');
+            } catch (PDOException $failure) {
+                self::assertSame('42S02', $failure->errorInfo[0] ?? null);
+            }
+        } finally {
+            restore_error_handler();
+            self::assertSame($mode, $this->pdo->getAttribute(PDO::ATTR_ERRMODE));
+            $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $this->pdo->exec('RENAME TABLE `maa_eligibility_rules_hidden` TO `maa_eligibility_rules`');
+        }
+
+        self::assertNotNull($this->managementQuery->findByIdentity(new RuleIdentity('product', '150', 'country', 'EG')));
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function silentPdoErrorModes(): iterable
+    {
+        yield 'silent' => [PDO::ERRMODE_SILENT];
+        yield 'warning' => [PDO::ERRMODE_WARNING];
+    }
+
+    #[Test]
+    public function rejectedSilentUpdateIsNeitherAMatchNorAMissingRule(): void
+    {
+        $rule = $this->repository->create($this->command('product', '150', 'country', 'EG'));
+        $identity = $rule->naturalIdentity();
+        $this->pdo->exec("ALTER TABLE maa_eligibility_rules ADD CONSTRAINT eligibility_test_reject_update CHECK (effect = 'allow')");
+        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+
+        try {
+            // A genuine no-op and a genuine miss both still have their original meaning.
+            self::assertTrue($this->repository->updateEffect(new UpdateRuleEffectCommand($identity, RuleEffectEnum::ALLOW)));
+            self::assertFalse($this->repository->updateEffect(new UpdateRuleEffectCommand(
+                new RuleIdentity('product', '150', 'country', 'FR'),
+                RuleEffectEnum::ALLOW,
+            )));
+            $this->repository->updateEffect(new UpdateRuleEffectCommand($identity, RuleEffectEnum::DENY));
+            self::fail('A storage-rejected update must not report a match or a missing Rule.');
+        } catch (PDOException $exception) {
+            $driverMessage = $exception->errorInfo[2] ?? null;
+            self::assertIsString($driverMessage);
+            self::assertStringContainsString('eligibility_test_reject_update', $driverMessage);
+            self::assertSame(RuleEffectEnum::ALLOW, $this->managementQuery->findByIdentity($identity)?->effect);
+        } finally {
+            self::assertSame(PDO::ERRMODE_SILENT, $this->pdo->getAttribute(PDO::ATTR_ERRMODE));
+            $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $this->pdo->exec('ALTER TABLE maa_eligibility_rules DROP CONSTRAINT eligibility_test_reject_update');
+        }
+    }
+
+    #[Test]
     public function schemaAppliesFreshAndReappliesWithoutLosingValidData(): void
     {
         $this->pdo->exec('DROP TABLE IF EXISTS `maa_eligibility_rules`');
@@ -99,7 +223,8 @@ final class PdoRuleRepositoryIntegrationTest extends TestCase
             }
         }
 
-        self::assertSame('bigint unsigned', $columnTypes['id'] ?? null);
+        // MariaDB includes the display width for the same unsigned BIGINT.
+        self::assertMatchesRegularExpression('/\Abigint(?:\(20\))? unsigned\z/', $columnTypes['id'] ?? '');
         self::assertSame('varbinary(64)', $columnTypes['subject_type'] ?? null);
         self::assertSame('varbinary(191)', $columnTypes['subject_id'] ?? null);
         self::assertSame('varbinary(64)', $columnTypes['dimension_key'] ?? null);
