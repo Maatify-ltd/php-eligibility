@@ -39,7 +39,17 @@ const RELEASE_ARTIFACT_CONSUMER_DOCUMENTS = [
 const RELEASE_ARTIFACT_PATH_REPOSITORY_VERSION = 'dev-local';
 
 /**
+ * Validates an exact SemVer release target and describes how Composer installs it.
+ *
+ * Accepts MAJOR.MINOR.PATCH with an optional `-alpha.N`, `-beta.N`, or `-rc.N`
+ * pre-release identifier. Build metadata, ranges, prefixes, and stability
+ * flags are rejected. `stabilityFlag` is the Composer flag a default-stability
+ * root needs for the exact target (`@RC`, `@beta`, `@alpha`, or empty for a
+ * Stable target); `label` is the lifecycle wording the presentation uses.
+ *
  * @return array{version: string, stabilityFlag: string, label: string}
+ *
+ * @throws InvalidArgumentException When the target is not an exact supported SemVer version.
  */
 function releaseArtifactTarget(string $version): array
 {
@@ -366,6 +376,13 @@ function releaseArtifactSecurityViolations(array $target, string $root): array
     return $violations;
 }
 
+/**
+ * Reports whether a Composer constraint needs a pre-release opt-in to resolve.
+ *
+ * True for a `@dev`, `@alpha`, `@beta`, or `@RC` stability flag, a version with
+ * a `-dev`, `-alpha`, `-beta`, `-rc`, `-a`, or `-b` suffix, and a `dev-` branch
+ * alias. Stable versions and ranges return false.
+ */
 function releaseArtifactConstraintRequiresPreRelease(string $constraint): bool
 {
     return preg_match('/@(?:dev|alpha|beta|rc)\b|-(?:dev|alpha|beta|rc|a|b)[0-9.]*\b|\bdev-/i', $constraint) === 1;
@@ -420,6 +437,10 @@ function releaseArtifactComposerRequireCommands(string $contents): array
 }
 
 /**
+ * Returns the index of the first token after leading Composer options.
+ *
+ * `-d` and `--working-dir` consume the following token as their value.
+ *
  * @param list<string> $tokens
  */
 function releaseArtifactSkipComposerOptions(array $tokens, int $index): int
@@ -485,6 +506,12 @@ function releaseArtifactConsumerDocuments(string $root): array
     return $documents;
 }
 
+/**
+ * Reads a regular file of the extracted archive.
+ *
+ * Returns null when the path is missing, is not a regular file, is a symbolic
+ * link, or cannot be read, so callers report it as missing and fail closed.
+ */
 function releaseArtifactRead(string $root, string $path): ?string
 {
     $file = $root . '/' . $path;

@@ -916,9 +916,24 @@ The exception ownership contract required by the adopted package standards is:
 The caller retains control of `PDO::ATTR_ERRMODE`. When PDO throws, the
 package preserves the original failure at its direct PDO boundary. When
 `PDO::ERRMODE_SILENT` or `PDO::ERRMODE_WARNING` reports a statement failure
-without throwing, the direct adapters surface a `PDOException` carrying
-the driver's `errorInfo`. The command adapter applies the same documented
-typed-conflict mapping. A failed operation cannot report success, an empty
+without throwing, the outcome depends on which component runs the statement:
+
+- Statements that Eligibility runs directly surface a `PDOException`
+  carrying the driver's `errorInfo`. They cover Rule reads by identity, the
+  Rule lifecycle summary, Evaluation reads, and the command adapter's
+  mutations and Subject coordination locks. The command adapter applies the
+  same documented typed-conflict mapping.
+- The two paginated management reads, `inspectRules()` and
+  `inspectActiveDimensionKeys()`, run their statements in the shared
+  `PdoPaginator`. A reported failure there propagates unchanged as
+  `Maatify\PhpPersistence\Pagination\Exception\PaginationExecutionException`.
+- Replacement and Subject cleanup run their transaction and savepoint control
+  statements in the shared `PdoSavepointTransactionRunner`. A reported failure
+  there propagates unchanged as
+  `Maatify\PhpPersistence\Transaction\Exception\TransactionExecutionException`.
+
+The two `maatify/php-persistence` exceptions do not carry PDO `errorInfo`.
+In every error mode, a failed operation cannot report success, an empty
 result, or a missing Rule. The connection's error mode and ownership of any
 Host outer transaction stay with the caller.
 
@@ -1296,7 +1311,7 @@ Host Input
   → Observable Result
 ```
 
-This workflow is normative at the responsibility and observable-behavior level. The implemented Public Runtime API inventory below is the authoritative record of the current RC.3 concrete PHP classes, FQCNs, signatures, adapters, and dependency wiring. Documentation MUST NOT invent classes or wiring that are absent from that inventory and the current source.
+This workflow is normative at the responsibility and observable-behavior level. The implemented Public Runtime API inventory below is the authoritative record of the `1.0.0-rc.4` target's concrete PHP classes, FQCNs, signatures, adapters, and dependency wiring. Documentation MUST NOT invent classes or wiring that are absent from that inventory and the current source.
 
 1. The Host validates the external Subject and resolves its business Context. It constructs the canonical typed Subject and immutable Context using the exact string rules and Context shape defined in this reference. Host-owned semantic normalization, such as choosing an uppercase country code, occurs before the package boundary.
 2. The Host calls the public Eligibility API for one Subject or an ordered batch of Subjects. The public operation is conceptually `decide(Subject, Context)` or `decideMany(Subjects, Context)`; these labels describe the frozen capability and do not freeze concrete PHP names.
@@ -1316,7 +1331,7 @@ The source history is preserved in Git and the release history, not in this
 current API taxonomy. The current inventory covers the model, commands, query contracts, typed
 results, service boundaries, semantic exceptions, concrete runtime services,
 and direct-PDO persistence adapters. The public default PDO runtime
-construction path is part of this current RC.3 contract.
+construction path is part of the `1.0.0-rc.4` target's contract.
 
 ### Model and validation types
 

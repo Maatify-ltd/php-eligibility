@@ -32,6 +32,7 @@ use Maatify\Eligibility\ValueObject\Subject;
 use Maatify\Eligibility\ValueObject\SubjectCollection;
 use Maatify\Exceptions\Exception\MaatifyException;
 use Maatify\PhpPersistence\Pagination\Criteria\PageRequest;
+use Maatify\PhpPersistence\Pagination\Exception\PaginationExecutionException;
 use Maatify\PhpPersistence\Transaction\Repository\PdoSavepointTransactionRunner;
 use PDO;
 use PDOException;
@@ -111,6 +112,55 @@ final class PdoRuleRepositoryIntegrationTest extends TestCase
     public static function pdoErrorModes(): iterable
     {
         yield 'exception' => [PDO::ERRMODE_EXCEPTION];
+        yield 'silent' => [PDO::ERRMODE_SILENT];
+        yield 'warning' => [PDO::ERRMODE_WARNING];
+    }
+
+    #[Test]
+    #[DataProvider('silentPdoErrorModes')]
+    public function silentPaginatedReadFailureSurfacesThePersistenceException(int $mode): void
+    {
+        $this->repository->create($this->command('product', '150', 'country', 'EG'));
+        $this->pdo->exec('RENAME TABLE `maa_eligibility_rules` TO `maa_eligibility_rules_hidden`');
+        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, $mode);
+        set_error_handler(static fn(): bool => true, E_WARNING);
+        $subject = new Subject('product', '150');
+        $reads = [
+            'rules' => fn(): mixed => $this->managementQuery->findByCriteria(new RuleCriteria($subject), new PageRequest()),
+            'dimensions' => fn(): mixed => $this->managementQuery->findActiveDimensionKeys(new ActiveDimensionKeysCriteria($subject), new PageRequest()),
+        ];
+
+        try {
+            foreach ($reads as $name => $read) {
+                try {
+                    $read();
+                    self::fail(sprintf('The %s page read must not report a page after a statement failure.', $name));
+                } catch (PaginationExecutionException $failure) {
+                    // The shared paginator reports the failed prepare without PDO errorInfo.
+                    self::assertSame('Failed to prepare pagination query.', $failure->getMessage());
+                }
+            }
+
+            // The direct, non-paginated adapter path keeps the PDO driver evidence.
+            try {
+                $this->managementQuery->findByIdentity(new RuleIdentity('product', '150', 'country', 'EG'));
+                self::fail('A direct read must not report a missing Rule after a statement failure.');
+            } catch (PDOException $failure) {
+                self::assertSame('42S02', $failure->errorInfo[0] ?? null);
+            }
+        } finally {
+            restore_error_handler();
+            self::assertSame($mode, $this->pdo->getAttribute(PDO::ATTR_ERRMODE));
+            $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $this->pdo->exec('RENAME TABLE `maa_eligibility_rules_hidden` TO `maa_eligibility_rules`');
+        }
+
+        self::assertNotNull($this->managementQuery->findByIdentity(new RuleIdentity('product', '150', 'country', 'EG')));
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function silentPdoErrorModes(): iterable
+    {
         yield 'silent' => [PDO::ERRMODE_SILENT];
         yield 'warning' => [PDO::ERRMODE_WARNING];
     }

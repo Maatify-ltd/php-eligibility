@@ -71,6 +71,7 @@ function releaseArchiveProhibitedPathReasons(string $path): array
     return array_values(array_unique($reasons));
 }
 
+/** Reports whether a tracked path belongs to the development-only paths the distribution omits. */
 function releaseArchiveIsExcluded(string $path): bool
 {
     if (in_array($path, RELEASE_ARCHIVE_EXCLUDED_FILES, true)) {
