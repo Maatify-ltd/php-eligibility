@@ -9,7 +9,7 @@
 </picture>
 
 **Package status:**<br>
-[![Release state](https://img.shields.io/badge/Status-RC%20Preparation-orange)](#status)
+[![Release state](https://img.shields.io/badge/Status-Release%20Candidate-orange)](#status)
 [![Version](https://img.shields.io/badge/Target-1.0.0--rc.4-orange)](#status)
 [![PHP](https://img.shields.io/badge/PHP-8.4.27%2B%20%2F%208.5.12%2B-8892BF)](composer.json)
 [![License](https://img.shields.io/badge/License-proprietary-lightgrey)](LICENSE)
@@ -350,7 +350,7 @@ latest-compatible and lowest-supported dependency runs.
 
 ## License
 
-Use requires a separate written license from Maatify. See [LICENSE](LICENSE).
+Use requires a separate written license from Maatify Ltd. See [LICENSE](LICENSE).
 
 ## Author
 

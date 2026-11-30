@@ -39,6 +39,8 @@ jobs:
         run: php tools/check-php-floor.php
       - name: Resolve current compatible dependencies
         run: composer update --no-interaction --prefer-dist --no-progress
+      - name: Verify platform requirements on the actual interpreter
+        run: composer check-platform-reqs
       - name: Unit suite
         run: composer test:unit
       - name: Golden suite

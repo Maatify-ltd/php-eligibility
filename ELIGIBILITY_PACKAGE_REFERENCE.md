@@ -922,7 +922,12 @@ without throwing, the outcome depends on which component runs the statement:
   carrying the driver's `errorInfo`. They cover Rule reads by identity, the
   Rule lifecycle summary, Evaluation reads, and the command adapter's
   mutations and Subject coordination locks. The command adapter applies the
-  same documented typed-conflict mapping.
+  same documented typed-conflict mapping. Eligibility creates this
+  `PDOException` and copies the PDO handle's `errorInfo()`, with the SQLSTATE
+  at index 0 and the driver code and message at indexes 1 and 2 when the
+  driver reports them. Its `getCode()` is `0`; read the SQLSTATE from
+  `errorInfo[0]`. A `PDOException` that PDO throws keeps its own identity and
+  code.
 - The two paginated management reads, `inspectRules()` and
   `inspectActiveDimensionKeys()`, run their statements in the shared
   `PdoPaginator`. A reported failure there propagates unchanged as
@@ -1291,6 +1296,11 @@ The Host owns:
 
 The `1.0.0-rc.4` target requires `maatify/php-persistence ^1.0` under
 [DEC-008](docs/decisions/DEC-008-stable-persistence-adoption.md).
+[DEC-002](docs/decisions/DEC-002-rc2-management-operational-read-contract.md)
+still governs the Management/Host boundary and the paginated read and
+summary semantics. Its references to `maatify/persistence ^1.4` and
+`PageResult` record the RC2 context; the shared dependency and the
+`PageResultDTO` type are governed by DEC-008 and this section.
 `SavepointTransactionRunnerInterface` and `PdoSavepointTransactionRunner` remain
 the shared transaction boundary for replacement and cleanup. Eligibility owns
 mutation orchestration and Subject coordination locks.
