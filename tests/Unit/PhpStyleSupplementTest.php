@@ -17,28 +17,30 @@ require_once __DIR__ . '/../../tools/php-source-directories.php';
 /**
  * Runs fixtures for each PER Coding Style 3.1 obligation that the `@PER-CS3x0`
  * preset does not verify through tools/php-style-supplement.php, the entry
- * point that `composer check:style` runs. The conforming fixture is a file in
+ * point that `composer check:style` runs. The conforming fixtures are files in
  * the style scope, so the same composed command also runs PHP-CS-Fixer on it
  * with the repository configuration and shows that the supplement and the
  * preset do not conflict. Every fixture parses on PHP 8.4.
  */
 final class PhpStyleSupplementTest extends TestCase
 {
-    private const string CONFORMING_FIXTURE = __DIR__ . '/../Fixtures/PerCs31/conforming.php';
-
     #[Test]
-    public function acceptsTheConformingFixtureInTheComposedStyleScope(): void
+    public function acceptsTheConformingFixturesInTheComposedStyleScope(): void
     {
-        $fixture = realpath(self::CONFORMING_FIXTURE);
-        self::assertIsString($fixture);
+        $fixtures = glob(__DIR__ . '/../Fixtures/PerCs31/*.php') ?: [];
+        self::assertCount(2, $fixtures);
         $scope = array_map(
             static fn(SplFileInfo $file): string|false => $file->getRealPath(),
             packagePhpSourceFiles(packagePhpSourceRoots(dirname(__DIR__, 2))),
         );
-        self::assertContains($fixture, $scope, 'composer check:style must run PHP-CS-Fixer on the conforming fixture.');
+        foreach ($fixtures as $fixture) {
+            $path = realpath($fixture);
+            self::assertIsString($path);
+            self::assertContains($path, $scope, 'composer check:style must run PHP-CS-Fixer on every conforming fixture.');
 
-        [$exitCode, $output] = $this->execute([PHP_BINARY, __DIR__ . '/../../tools/php-style-supplement.php', $fixture]);
-        self::assertSame(0, $exitCode, $output);
+            [$exitCode, $output] = $this->execute([PHP_BINARY, __DIR__ . '/../../tools/php-style-supplement.php', $path]);
+            self::assertSame(0, $exitCode, $output);
+        }
     }
 
     #[Test]

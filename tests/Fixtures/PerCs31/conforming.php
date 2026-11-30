@@ -8,22 +8,11 @@ declare(strict_types=1);
  * so `composer check:style` runs the syntax lint, the supplement, and
  * PHP-CS-Fixer with the repository configuration on it, which shows that the
  * supplement and the `@PER-CS3x0` preset accept the same source.
- * PhpStyleSupplementTest also runs the supplement on it directly.
+ * PhpStyleSupplementTest also runs the supplement on it directly. The enum
+ * fixture is in ConformingEnum.php to keep PSR-4 autoloading strict.
  */
 
 namespace Maatify\Eligibility\Tests\Fixtures\PerCs31;
-
-enum ConformingEnum
-{
-    private const LIMIT = 1;
-
-    case First;
-
-    public function limit(): int
-    {
-        return self::LIMIT;
-    }
-}
 
 function conformingClone(object $value): object
 {
