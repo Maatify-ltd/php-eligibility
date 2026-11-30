@@ -144,8 +144,11 @@ The Host must:
     mapping as a thrown PDO failure.
   - `inspectRules()` and `inspectActiveDimensionKeys()` raise the shared
     `PaginationExecutionException`.
-  - The transaction and savepoint control in `replaceDimensionRules()` and
-    `cleanupSubject()` raises the shared `TransactionExecutionException`.
+  - In `replaceDimensionRules()` and `cleanupSubject()`, a failed transaction
+    start, commit, savepoint, or savepoint release raises the shared
+    `TransactionExecutionException`. When the operation has already failed,
+    rollback cleanup is best effort and the original failure propagates
+    unchanged.
 
   These two `maatify/php-persistence` exceptions carry no PDO `errorInfo`. See
   the [Package Reference](../../ELIGIBILITY_PACKAGE_REFERENCE.md) for the

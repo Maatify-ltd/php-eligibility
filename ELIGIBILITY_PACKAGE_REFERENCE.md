@@ -928,9 +928,16 @@ without throwing, the outcome depends on which component runs the statement:
   `PdoPaginator`. A reported failure there propagates unchanged as
   `Maatify\PhpPersistence\Pagination\Exception\PaginationExecutionException`.
 - Replacement and Subject cleanup run their transaction and savepoint control
-  statements in the shared `PdoSavepointTransactionRunner`. A reported failure
-  there propagates unchanged as
+  in the shared `PdoSavepointTransactionRunner`. On the success path, a
+  reported failure of `beginTransaction()`, `SAVEPOINT`, `commit()`, or
+  `RELEASE SAVEPOINT` raises
   `Maatify\PhpPersistence\Transaction\Exception\TransactionExecutionException`.
+  A failed start runs no Eligibility statement, and a failed commit or
+  release is not reported as success. After the operation has already
+  failed, the rollback, `ROLLBACK TO SAVEPOINT`, and `RELEASE SAVEPOINT`
+  cleanup is best effort. A cleanup failure is not reported, the original
+  failure propagates unchanged, and the package does not claim that the work
+  was rolled back. A Host that owns the outer transaction settles it.
 
 The two `maatify/php-persistence` exceptions do not carry PDO `errorInfo`.
 In every error mode, a failed operation cannot report success, an empty
