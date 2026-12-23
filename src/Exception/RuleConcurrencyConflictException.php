@@ -29,7 +29,9 @@ final class RuleConcurrencyConflictException extends GenericConflictMaatifyExcep
      * happens after a deadlock in a single-Rule effect or lifecycle command.
      *
      * Check it before {@see transactionRolledBack()}. When it is true, send
-     * nothing else on that connection, not even rollBack().
+     * nothing else on that connection, not even rollBack(). False is not proof
+     * that the connection is usable: cleanup after a failed replacement or
+     * Subject cleanup is best effort, and its own failure is not reported.
      */
     public function connectionDiscardRequired(): bool
     {
@@ -42,10 +44,10 @@ final class RuleConcurrencyConflictException extends GenericConflictMaatifyExcep
      *
      * The Host must repeat all work of that transaction, not only the failed
      * command. When {@see connectionDiscardRequired()} is true, it does so on a
-     * new connection. Otherwise it can keep the connection: PDO can still
-     * report the transaction as active, and the Host then calls rollBack()
-     * before any other statement. False does not prove that a Host transaction
-     * is still intact.
+     * new connection. Otherwise PDO can still report the transaction as
+     * active, and the Host then calls rollBack() before any other statement,
+     * and discards the connection when that call fails. False does not prove
+     * that a Host transaction is still intact.
      */
     public function transactionRolledBack(): bool
     {

@@ -93,8 +93,10 @@ page migration described below before updating your installed dependencies.
    not only the failed command. Check `connectionDiscardRequired()` first:
    - If it is true, step 5 applies. Send nothing else on that connection, not
      even `rollBack()`, and repeat the work on a new connection.
-   - If it is false, you can keep the connection. If `inTransaction()` still
-     returns true, call `rollBack()` before any other statement.
+   - If it is false, the failure did not prove that the connection must be
+     discarded, but this is not proof that the connection is usable. If
+     `inTransaction()` still returns true, call `rollBack()` before any other
+     statement, and discard the connection if that call fails.
 7. If you decorate `RuleCommandRepositoryInterface`, for example to audit or
    invalidate a cache, note that `replaceDimensionRules()` no longer calls its
    `updateEffect()`, `deactivate()`, or `reactivate()` methods. Decorate

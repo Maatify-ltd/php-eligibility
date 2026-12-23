@@ -14,7 +14,10 @@ final class MySqlConcurrencyConflictClassifier
     private const DEADLOCK = 1213;
 
     /** Client and server codes for a connection that no longer exists. */
-    private const CONNECTION_LOST = [2006, 2013, 4031];
+    private const CONNECTION_LOST = [2006, 2013, 2055, 4031];
+
+    /** SQLSTATE class for connection exceptions. */
+    private const CONNECTION_EXCEPTION_CLASS = '08';
 
     private function __construct() {}
 
@@ -30,9 +33,15 @@ final class MySqlConcurrencyConflictClassifier
         return in_array($driverCode, [self::DEADLOCK, (string) self::DEADLOCK], true);
     }
 
-    /** Identifies the documented driver codes of a lost connection. */
+    /** Identifies a lost connection by its documented driver code or by SQLSTATE class 08. */
     public static function isConnectionLost(\PDOException $exception): bool
     {
+        $errorInfo = $exception->errorInfo;
+        $sqlState = is_array($errorInfo) ? ($errorInfo[0] ?? null) : null;
+        if (is_string($sqlState) && str_starts_with($sqlState, self::CONNECTION_EXCEPTION_CLASS)) {
+            return true;
+        }
+
         $driverCode = self::driverCode($exception);
 
         return (is_int($driverCode) || is_string($driverCode))

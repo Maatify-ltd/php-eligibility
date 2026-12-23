@@ -190,7 +190,9 @@ final class PdoRuleCommandRepository implements
             return;
         }
 
-        $format = $this->fetchMutationRows("SHOW SESSION VARIABLES LIKE 'binlog_format'", [])[0]['Value'] ?? null;
+        // Read by position: PDO::ATTR_CASE can change the column names.
+        $variable = array_values($this->fetchMutationRows("SHOW SESSION VARIABLES LIKE 'binlog_format'", [])[0] ?? []);
+        $format = $variable[1] ?? null;
         if ($format !== 'STATEMENT') {
             $this->executeMutation($this->prepareMutation('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'), []);
         }
@@ -295,13 +297,24 @@ final class PdoRuleCommandRepository implements
      * Returns the connection's default database, or an empty name that the
      * shared plan refuses. A connection that is already lost is reported like
      * one that is lost during the command.
+     *
+     * Another driver may not know DATABASE(). It gets a placeholder that never
+     * reaches SQL, because the shared attempt refuses the driver first.
      */
     private function currentSchema(): string
     {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+            return 'unsupported_driver';
+        }
+
         try {
-            $schema = $this->fetchRows('SELECT DATABASE() AS `schema_name`', [])[0]['schema_name'] ?? null;
+            // Read by position: PDO::ATTR_CASE can change the column name.
+            $schema = array_values($this->fetchRows('SELECT DATABASE()', [])[0] ?? [])[0] ?? null;
         } catch (PDOException $exception) {
-            if (MySqlConcurrencyConflictClassifier::isConnectionLost($exception)) {
+            if (
+                !MySqlConcurrencyConflictClassifier::isConcurrencyConflict($exception)
+                && MySqlConcurrencyConflictClassifier::isConnectionLost($exception)
+            ) {
                 throw new RuleMutationSettlementException($exception);
             }
 
