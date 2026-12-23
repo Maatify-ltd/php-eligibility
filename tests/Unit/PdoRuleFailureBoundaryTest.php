@@ -140,22 +140,27 @@ final class PdoRuleFailureBoundaryTest extends TestCase
         }
     }
 
+    /**
+     * The PDO double reports another driver, so this needs no second PDO
+     * driver. It proves the refusal type and that no SQL is sent. The shared
+     * attempt also refuses a PDO subclass, so the double does not isolate
+     * which of the two conditions it named.
+     */
     #[Test]
     #[DataProvider('singleRuleCommands')]
-    public function anotherDriverIsRefusedByTheSharedContractBeforeAnyWrite(Closure $command): void
+    public function anotherDriverIsRefusedByTheSharedContractWithoutSendingSql(Closure $command): void
     {
-        $pdo = new PDO('sqlite::memory:');
-        $pdo->exec('CREATE TABLE `maa_eligibility_rules` (`subject_type`, `subject_id`, `dimension_key`, `dimension_value`, `effect`, `lifecycle`)');
-        $pdo->exec("INSERT INTO `maa_eligibility_rules` VALUES ('product', '150', 'country', 'EG', 'allow', 'active')");
-
-        try {
-            $command(new PdoRuleCommandRepository($pdo), new RuleIdentity('product', '150', 'country', 'EG'));
-            self::fail('Expected the shared refusal of a driver other than mysql.');
-        } catch (InvalidTransactionConfigurationException) {
-            $rows = $pdo->query('SELECT `effect`, `lifecycle` FROM `maa_eligibility_rules`');
-            self::assertInstanceOf(PDOStatement::class, $rows);
-            self::assertSame([['effect' => 'allow', 'lifecycle' => 'active']], $rows->fetchAll(PDO::FETCH_ASSOC));
+        $pdo = $this->createMock(PDO::class);
+        $pdo->method('getAttribute')->willReturnCallback(
+            static fn(int $attribute): ?string => $attribute === PDO::ATTR_DRIVER_NAME ? 'other' : null,
+        );
+        foreach (['prepare', 'query', 'exec', 'beginTransaction'] as $method) {
+            $pdo->expects(self::never())->method($method);
         }
+
+        $this->expectException(InvalidTransactionConfigurationException::class);
+        $this->expectExceptionMessage('pdo_mysql');
+        $command(new PdoRuleCommandRepository($pdo), new RuleIdentity('product', '150', 'country', 'EG'));
     }
 
     /** @return iterable<string, array{Closure(PdoRuleCommandRepository, RuleIdentity): bool}> */
