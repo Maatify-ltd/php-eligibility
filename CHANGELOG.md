@@ -29,6 +29,11 @@ All notable changes to this project will be documented in this file.
 - `RuleConcurrencyConflictException::connectionDiscardRequired()` and the new
   `RuleMutationSettlementException` report when the PDO connection must be
   discarded.
+- `RuleConcurrencyConflictException::transactionRolledBack()` reports that a
+  deadlock undid the whole transaction, including earlier Host work.
+- `replaceDimensionRules()` no longer calls `updateEffect()`, `deactivate()`, or
+  `reactivate()` on `RuleCommandRepositoryInterface`. A custom decorator of that
+  interface no longer observes replacement updates.
 - Adopt the pinned engineering standards revision. Release verification now
   checks the archive, Composer manifest, and release presentation for an exact
   target and commit.
@@ -39,6 +44,11 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- `replaceDimensionRules()` works on the current committed Rules. Inside a Host
+  REPEATABLE READ transaction with an older snapshot, it could combine two
+  desired sets, skip a needed change, or report success with no stored Rule.
+  It could also combine its result with an effect or lifecycle command that
+  was running at the same time.
 - An effect or lifecycle command no longer reports success without changing the
   Rule when another connection creates the same Rule at the same moment.
 - With `PDO::ERRMODE_SILENT` or `PDO::ERRMODE_WARNING`, a statement failure

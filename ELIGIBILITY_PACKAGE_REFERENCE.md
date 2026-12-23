@@ -863,7 +863,7 @@ The following caller-visible concurrency guarantees are part of RC.3. Their impl
 - persistence MUST enforce one Rule per natural identity (`subject_type + subject_id + dimension_key + dimension_value`), independent of `effect` and lifecycle state;
 - concurrent creates for the same natural identity MUST NOT create duplicate Rules. One successful create may win; a competing create MUST produce the typed natural-identity conflict when the duplicate is proven, or the typed concurrency/uniqueness conflict when safe classification or resolution is not possible;
 - effect and lifecycle mutations MUST be atomic for one Rule identity and MUST preserve their orthogonal-state contracts. Concurrent operations are observed in a serialized committed order: an effect update does not implicitly reactivate a Rule, and lifecycle changes do not implicitly change its effect;
-- `replaceDimensionRules()` MUST serialize or otherwise safely coordinate the complete Subject + dimension state. Concurrent replacements MUST NOT produce duplicate identities, a partially replaced dimension, or a mixed state assembled from two desired sets. The committed result follows the persistence boundary's serialization order; no stronger last-writer policy is promised. If safe resolution cannot be completed, the operation MUST fail with a typed concurrency/uniqueness outcome and leave no partial replacement;
+- `replaceDimensionRules()` MUST serialize or otherwise safely coordinate the complete Subject + dimension state. Concurrent replacements MUST NOT produce duplicate identities, a partially replaced dimension, or a mixed state assembled from two desired sets. The committed result follows the persistence boundary's serialization order; no stronger last-writer policy is promised. The replacement works on the current committed Rules, also when a Host transaction holds an older snapshot. If safe resolution cannot be completed, the operation MUST fail with a typed concurrency/uniqueness outcome and leave no partial replacement;
 - evaluation and management reads MUST observe a coherent committed state. They may observe the state before or after a concurrent committed mutation according to the persistence boundary's normal visibility rules, but MUST NOT observe an intermediate replacement state;
 - Subject cleanup MUST remove only Rules for the supplied Subject as one coherent cleanup operation. The Host remains responsible for coordinating permanent Subject deletion so that new Rule mutations are not admitted after cleanup; a later, separately committed create is outside the cleanup operation's guarantee.
 
@@ -910,7 +910,7 @@ The exception ownership contract required by the adopted package standards is:
 - every Eligibility-defined exception MUST implement the marker directly or indirectly and MUST follow the required `Exception` suffix. The marker is package-owned and is not a replacement for the shared `maatify/exceptions` hierarchy;
 - propagated `PDOException` or other external `Throwable` instances MUST NOT be forced to implement the Eligibility marker;
 - a known domain or storage condition MAY be converted to a named Eligibility exception only when the package owns that semantic classification. A duplicate-key conversion requires documented driver-specific evidence; SQLSTATE class `23` alone is insufficient, and nullable driver error metadata MUST be handled safely;
-- any `PDOException` or `Throwable` not explicitly classified by such evidence MUST propagate unchanged. Blind catch-all wrapping is forbidden. When a semantic wrapper is used, it MUST preserve the original throwable as `previous` where supported;
+- any `PDOException` or `Throwable` not explicitly classified by such evidence MUST propagate unchanged. The one exception is a single-Rule command whose connection state cannot be confirmed: it MUST raise `RuleMutationSettlementException` with the original throwable as `previous`. Blind catch-all wrapping is forbidden. When a semantic wrapper is used, it MUST preserve the original throwable as `previous` where supported;
 - repository and read operations MUST never swallow storage failures, and service orchestration MUST allow these exceptions to propagate rather than hiding them.
 
 The caller retains control of `PDO::ATTR_ERRMODE`. When PDO throws, the
@@ -928,11 +928,14 @@ without throwing, the outcome depends on which component runs the statement:
   driver reports them. Its `getCode()` is `0`; read the SQLSTATE from
   `errorInfo[0]`. A `PDOException` that PDO throws keeps its own identity and
   code.
-- The three single-Rule commands run in the shared matched mutation. A
-  reported failure there raises
+- The three single-Rule commands first read the connection's default database
+  with a direct statement, which follows the previous rule. They then run in
+  the shared matched mutation. A reported failure there raises
   `Maatify\PhpPersistence\Transaction\Exception\MatchedMutationExecutionException`
   with the SQLSTATE and driver code when the driver reports them. The
-  typed-conflict mapping uses that driver code.
+  typed-conflict mapping uses that driver code. In every error mode, a lost
+  connection or another unconfirmed connection state raises
+  `RuleMutationSettlementException`, before or during the mutation.
 - The two paginated management reads, `inspectRules()` and
   `inspectActiveDimensionKeys()`, run their statements in the shared
   `PdoPaginator`. A reported failure there propagates unchanged as
@@ -949,7 +952,7 @@ without throwing, the outcome depends on which component runs the statement:
   failure propagates unchanged, and the package does not claim that the work
   was rolled back. A Host that owns the outer transaction settles it.
 
-The two `maatify/php-persistence` exceptions do not carry PDO `errorInfo`.
+These `maatify/php-persistence` exceptions do not carry PDO `errorInfo`.
 In every error mode, a failed operation cannot report success, an empty
 result, or a missing Rule. The connection's error mode and ownership of any
 Host outer transaction stay with the caller.
@@ -1339,6 +1342,12 @@ unmet condition raises the shared
 before any write. On an idle connection, a successful command is committed. In
 a Host transaction, it stays pending until the Host commits.
 
+Do not wrap these commands in a transaction runner that sends a rollback after
+the connection had to be discarded, such as the shared `PdoTransactionRunner`
+or `PdoSavepointTransactionRunner`. The Host owns its transaction directly and
+checks `connectionDiscardRequired()` and `RuleMutationSettlementException`
+before it sends another statement.
+
 `createRule()`, `replaceDimensionRules()`, `cleanupSubject()`, and all reads do
 not have these conditions. Prefer `replaceDimensionRules()` for many changes in
 one dimension, because every single-Rule command sends additional session
@@ -1393,8 +1402,8 @@ construction path is part of the `1.0.0-rc.4` target's contract.
 
 - `Maatify\Eligibility\Common\CanonicalString::validate(mixed $value, string $field): string` validates a generic canonical package string without transforming it. Its semantic bounded methods and constants are the single source of truth for the four RC.3 canonical component limits; canonical ordering remains intentionally generic and unbounded.
 - `Maatify\Eligibility\ValueObject\Subject` represents `subjectType` and `subjectId`.
-- `Maatify\Eligibility\Evaluation\ValueObject\ContextValue`, `ContextValueCollection`, `ContextDimension`, and `Context` represent the immutable Context shape. `Context` exposes `getDimension(mixed $dimensionKey): ?ContextDimension` and `hasDimension(mixed $dimensionKey): bool`.
-- `Maatify\Eligibility\ValueObject\Rule`, `RuleIdentity`, and `RuleCollection` represent typed Rules, natural identity, and canonical Rule collections. `RuleCollection` exposes active and inactive lifecycle state through each returned `Rule`.
+- `Maatify\Eligibility\Evaluation\ValueObject\ContextValue`, `ContextValueCollection`, `ContextDimension`, and `Context` represent the immutable Context shape. `ContextDimension::fromStrings(mixed $dimensionKey, mixed ...$values): self` builds a dimension from plain values. `Context` exposes `getDimension(mixed $dimensionKey): ?ContextDimension` and `hasDimension(mixed $dimensionKey): bool`.
+- `Maatify\Eligibility\ValueObject\Rule`, `RuleIdentity`, and `RuleCollection` represent typed Rules, natural identity, and canonical Rule collections. `Rule::naturalIdentity(): RuleIdentity` returns the identity that the commands accept. `RuleCollection` exposes active and inactive lifecycle state through each returned `Rule`.
 - `Maatify\Eligibility\Enum\RuleEffectEnum` and `Maatify\Eligibility\Enum\RuleLifecycleEnum` represent Rule effects and lifecycle states.
 - `Maatify\Eligibility\Evaluation\ValueObject\EligibilityDecision`, `DimensionOutcome`, `DimensionOutcomeCollection`, `RuleReference`, and `RuleReferenceCollection` represent immutable typed Decisions and complete matched-Rule traces.
 - `Maatify\Eligibility\Evaluation\Enum\DecisionReasonEnum` and `Maatify\Eligibility\Evaluation\Enum\DimensionReasonEnum` provide the machine-readable decision and dimension reason enums.
@@ -1421,9 +1430,9 @@ construction path is part of the `1.0.0-rc.4` target's contract.
 - `EligibilityEvaluationServiceInterface` exposes `decide(Subject $subject, Context $context): EligibilityDecision` and `decideMany(SubjectCollection $subjects, Context $context): SubjectDecisionCollectionDTO`. It is implemented by the concrete `EligibilityEvaluationService` documented under the current runtime services below.
 - `EligibilityManagementServiceInterface` exposes typed Rule creation, identity inspection, paginated Rule inspection, paginated active-dimension inspection, a lifecycle count summary, effect/lifecycle mutations, replacement intent, and Subject cleanup. Its state-setting methods return `void` except `createRule(...): Rule`; `inspectRule(...): Rule` has a typed Rule-not-found contract; `inspectRules(RuleCriteria, PageRequest): PageResultDTO<Rule>` and `inspectActiveDimensionKeys(ActiveDimensionKeysCriteria, PageRequest): PageResultDTO<ActiveDimensionKeyDTO>` delegate pagination mechanics to `maatify/php-persistence`; `inspectRuleLifecycleSummary(RuleLifecycleSummaryCriteria): RuleLifecycleSummaryDTO` returns the aggregate lifecycle count.
 - `RuleCommandRepositoryInterface` is the replaceable command/mutation persistence contract. It exposes only canonical Rule creation, effect/lifecycle mutations, and Subject cleanup. `create(CreateRuleCommand): Rule` returns the created typed `Rule`, which carries the complete natural identity, because a Rule has no public integer identifier.
-- `RuleManagementQueryInterface` is the replaceable management-query persistence contract. It exposes natural-identity lookup, paginated management reads (`findByCriteria(RuleCriteria, PageRequest): PageResultDTO<Rule>`), paginated active-dimension lookup (`findActiveDimensionKeys(ActiveDimensionKeysCriteria, PageRequest): PageResultDTO<ActiveDimensionKeyDTO>`), and the lifecycle summary aggregate (`summarizeLifecycle(RuleLifecycleSummaryCriteria): RuleLifecycleSummaryDTO`), including inactive Rules where criteria allow them.
-- `ActiveRuleReaderInterface` is the replaceable evaluation-read persistence contract. It exposes only bounded bulk loading of active Rules for a supplied `SubjectCollection`.
-- `RuleMutationSupportInterface` is a package-internal Eligibility-specific persistence contract. It owns only the coordination lock, complete Subject + dimension mutation read, locked Rule-state write, and coordination cleanup required by atomic replacement and cleanup; it is not a Management Query or Evaluation Read contract.
+- `RuleManagementQueryInterface` is the replaceable management-query persistence contract. It exposes natural-identity lookup (`findByIdentity(RuleIdentity): ?Rule`), paginated management reads (`findByCriteria(RuleCriteria, PageRequest): PageResultDTO<Rule>`), paginated active-dimension lookup (`findActiveDimensionKeys(ActiveDimensionKeysCriteria, PageRequest): PageResultDTO<ActiveDimensionKeyDTO>`), and the lifecycle summary aggregate (`summarizeLifecycle(RuleLifecycleSummaryCriteria): RuleLifecycleSummaryDTO`), including inactive Rules where criteria allow them.
+- `ActiveRuleReaderInterface` is the replaceable evaluation-read persistence contract. It exposes only bounded bulk loading of active Rules for a supplied `SubjectCollection` (`findActiveForSubjects(SubjectCollection): RuleCollection`).
+- `RuleMutationSupportInterface` is a package-internal Eligibility-specific persistence contract. It owns only the coordination lock, locked Subject + dimension read, Rule-state write, and coordination cleanup required by atomic replacement and cleanup; it is not a Management Query or Evaluation Read contract.
 
 ### Concrete runtime services
 
@@ -1441,7 +1450,7 @@ construction path is part of the `1.0.0-rc.4` target's contract.
 
 - `RuleNotFoundException` extends the shared `ResourceNotFoundMaatifyException` hierarchy and identifies the requested `RuleIdentity`.
 - `RuleIdentityConflictException` extends the shared `GenericConflictMaatifyException` hierarchy and identifies a conflicting natural identity.
-- `RuleConcurrencyConflictException` extends the shared `GenericConflictMaatifyException` hierarchy for an unresolved Rule uniqueness/concurrency condition. `connectionDiscardRequired(): bool` is `true` when the caller must stop using the PDO connection, for example after a deadlock in a single-Rule command.
+- `RuleConcurrencyConflictException` extends the shared `GenericConflictMaatifyException` hierarchy for an unresolved Rule uniqueness/concurrency condition. `connectionDiscardRequired(): bool` is `true` when the caller must stop using the PDO connection, which happens after a deadlock in a single-Rule command. `transactionRolledBack(): bool` is `true` after any deadlock (`1213`): the database rolled back the whole transaction, including earlier Host work, although PDO can still report it as active. The Host must call `rollBack()` and start again. `false` does not prove that a Host transaction is intact.
 - `RuleMutationSettlementException` extends the shared `SystemMaatifyException` hierarchy (`ErrorCodeEnum::MAATIFY_ERROR`). A single-Rule command failed and the state of its connection could not be confirmed, for example after a lost connection. The original failure is always `previous`. The caller must discard the PDO connection and read the stored Rule on a new one before it decides to retry.
 - `InvalidPersistedRuleStateException` extends the shared `SystemMaatifyException` hierarchy (System category, HTTP 500, unsafe, `ErrorCodeEnum::MAATIFY_ERROR`). It signals package-owned malformed persisted Rule state: Rule hydration corruption such as a non-array row shape, non-string column keys, a missing or non-string required persisted column, an invalid persisted canonical Subject/dimension component, or a persisted `effect`/`lifecycle` value not represented by `RuleEffectEnum`/`RuleLifecycleEnum`; and lifecycle-summary persisted inconsistency where an independent total differs from active plus inactive because a persisted lifecycle value is unrecognized. It preserves the original `InvalidEligibilityInputException` or `ValueError` as `previous` where the conversion is caused by one of those.
 
@@ -1476,9 +1485,9 @@ are listed separately below.
 - `Maatify\Eligibility\Management\Repository\Pdo\PdoRuleManagementQuery` is the concrete direct-PDO implementation of `RuleManagementQueryInterface`. It provides exact identity reads, paginated management reads, lifecycle visibility, paginated active-dimension reads, and the lifecycle summary aggregate. It delegates page/per-page normalization, sort resolution, count execution, and pagination metadata to `Maatify\PhpPersistence\Pagination\Repository\PdoPaginator`, owning only its domain filter/count SQL and row mapping; the lifecycle summary aggregate (`SUM(CASE ...)`) is computed in the database rather than by loading Rules into PHP.
 - `Maatify\Eligibility\Evaluation\Repository\Pdo\PdoActiveRuleReader` is the concrete direct-PDO implementation of `ActiveRuleReaderInterface`. It provides the active-only bounded bulk read used by evaluation.
 - `PdoRuleHydrationTrait` is an internal implementation helper for shared PDO row binding and Rule hydration; it is not a public contract or business-service abstraction.
-- `Maatify\Eligibility\Management\Repository\RuleMutationSupportInterface` is a package-internal mutation-support contract used by `EligibilityManagementService` for the complete Subject + dimension read, the locked Rule-state write of replacement, the Subject coordination lock, and coordination cleanup; it is not an additional Host-facing service method.
+- `Maatify\Eligibility\Management\Repository\RuleMutationSupportInterface` is a package-internal mutation-support contract used by `EligibilityManagementService` for the locked Subject + dimension read, the Rule-state write of replacement, the Subject coordination lock, and coordination cleanup; it is not an additional Host-facing service method.
 - The current implementation uses the package-owned `maa_eligibility_subject_locks` table as an explicit coordination row per Subject. Replacement and management cleanup create-or-lock this row inside their transaction before reading or mutating Rules, so an initially empty dimension is serialized without relying on database gap-lock behavior. Cleanup removes the coordination row for the cleaned Subject. The table has no Host foreign key or join.
-- When the Host already owns a transaction, the shared `PdoSavepointTransactionRunner` creates an operation-local savepoint, releases it on success, and rolls back to it on failure while leaving the Host transaction active. Savepoint cleanup is best-effort and never replaces the original operation Throwable. This uses transactional MySQL-compatible savepoint capability without declaring a minimum database product version.
+- When the Host already owns a transaction, the shared `PdoSavepointTransactionRunner` creates an operation-local savepoint, releases it on success, and rolls back to it on failure while leaving the Host transaction active. A deadlock is different: the database ends the whole Host transaction, and `RuleConcurrencyConflictException::transactionRolledBack()` reports it. Savepoint cleanup is best-effort and never replaces the original operation Throwable. This uses transactional MySQL-compatible savepoint capability without declaring a minimum database product version.
 - The bounded `Maatify\Eligibility\Common\CanonicalString` methods and constants are the single source of truth for the four canonical byte bounds, and every semantic boundary routes through them.
 - The concrete evaluator and application-service implementations listed above are present, while the public interfaces remain the replaceable seams for consumers and persistence adapters.
 

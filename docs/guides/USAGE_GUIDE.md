@@ -84,7 +84,17 @@ page migration described below before updating your installed dependencies.
 5. When one of these commands raises `RuleConcurrencyConflictException` with
    `connectionDiscardRequired()` true, or `RuleMutationSettlementException`,
    discard the PDO connection. Read the stored Rule on a new connection before
-   you decide to retry.
+   you decide to retry. Do not run these commands inside a transaction runner
+   that sends a rollback on its own, because it would use the discarded
+   connection.
+6. When any Management operation in a Host transaction raises
+   `RuleConcurrencyConflictException` with `transactionRolledBack()` true, the
+   database has already undone the whole transaction. Call `rollBack()` and
+   repeat all of its work.
+7. If you decorate `RuleCommandRepositoryInterface`, for example to audit or
+   invalidate a cache, note that `replaceDimensionRules()` no longer calls its
+   `updateEffect()`, `deactivate()`, or `reactivate()` methods. Decorate
+   `EligibilityManagementServiceInterface` instead.
 
 Keep the published RC.3 dependency constraints if you continue to use that release.
 
@@ -159,7 +169,8 @@ The Host must:
     mapping as a thrown PDO failure.
   - `updateRuleEffect()`, `deactivateRule()`, and `reactivateRule()` raise the
     shared `MatchedMutationExecutionException`, which carries the SQLSTATE and
-    driver code when available, with the same typed-conflict mapping.
+    driver code when available, with the same typed-conflict mapping. A lost
+    connection raises `RuleMutationSettlementException` in every error mode.
   - `inspectRules()` and `inspectActiveDimensionKeys()` raise the shared
     `PaginationExecutionException`.
   - In `replaceDimensionRules()` and `cleanupSubject()`, a failed transaction
@@ -640,7 +651,8 @@ Package-defined failures implement
 - `RuleConcurrencyConflictException` — a documented exact MySQL/MariaDB driver
   error number `1205` or `1213` at the package-owned PDO command/mutation
   boundary. The original failure is preserved as `previous`. When
-  `connectionDiscardRequired()` is true, stop using the PDO connection. This does
+  `connectionDiscardRequired()` is true, stop using the PDO connection. When
+  `transactionRolledBack()` is true, a deadlock undid the whole transaction. This does
   not classify arbitrary concurrency or driver failures; generic SQLSTATE
   values such as `HY000` or `40001` alone are not evidence, and the PDO
   boundary does not blanket-wrap `PDOException` or `Throwable`.

@@ -344,7 +344,7 @@ final class PublicContractTest extends TestCase
             self::namedReturnTypeName($activeRuleReader->getMethod('findActiveForSubjects')),
         );
 
-        foreach (['lockSubjectForMutation', 'findAllForSubjectDimension', 'deleteSubjectCoordination'] as $methodName) {
+        foreach (['lockSubjectForMutation', 'inHostTransaction', 'lockAllForSubjectDimension', 'writeLockedRuleState', 'deleteSubjectCoordination'] as $methodName) {
             self::assertTrue($mutationSupport->hasMethod($methodName));
         }
 
@@ -500,6 +500,8 @@ final class PublicContractTest extends TestCase
         self::assertInstanceOf(ConflictMaatifyException::class, $concurrency);
         self::assertSame($previous, $concurrency->getPrevious());
         self::assertFalse($concurrency->connectionDiscardRequired());
+        self::assertFalse($concurrency->transactionRolledBack());
+        self::assertTrue((new RuleConcurrencyConflictException(transactionRolledBack: true))->transactionRolledBack());
         self::assertTrue((new RuleConcurrencyConflictException(connectionDiscardRequired: true))->connectionDiscardRequired());
     }
 

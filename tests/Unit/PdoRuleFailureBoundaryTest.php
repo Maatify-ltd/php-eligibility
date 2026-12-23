@@ -106,7 +106,7 @@ final class PdoRuleFailureBoundaryTest extends TestCase
         try {
             match ($operation) {
                 'create' => $repository->create(new CreateRuleCommand($subject, 'country', 'EG', RuleEffectEnum::ALLOW)),
-                'update' => $repository->updateEffect(new UpdateRuleEffectCommand($identity, RuleEffectEnum::DENY)),
+                'default database lookup' => $repository->updateEffect(new UpdateRuleEffectCommand($identity, RuleEffectEnum::DENY)),
                 'cleanup' => $repository->cleanupSubject(new CleanupSubjectCommand($subject)),
                 'lock' => $repository->lockSubjectForMutation($subject),
                 'delete coordination' => $repository->deleteSubjectCoordination($subject),
@@ -126,7 +126,7 @@ final class PdoRuleFailureBoundaryTest extends TestCase
     /** @return iterable<string, array{string, int, bool}> */
     public static function mutationPrepareFailures(): iterable
     {
-        foreach (['create', 'update', 'cleanup', 'lock', 'delete coordination'] as $operation) {
+        foreach (['create', 'default database lookup', 'cleanup', 'lock', 'delete coordination'] as $operation) {
             yield "$operation native exception" => [$operation, 1213, true];
             yield "$operation false return" => [$operation, 1205, false];
         }

@@ -64,7 +64,8 @@ composer dump-autoload --optimize --strict-psr
 composer audit --no-interaction --abandoned=fail
 ```
 
-The lowest-supported local sequence matching `ci-tests / lowest-deps` is:
+The lowest-supported local sequence matching `ci-tests / lowest-deps` and
+`ci-integration / lowest-integration` is:
 
 ```bash
 composer update --prefer-lowest --prefer-stable --no-interaction --prefer-dist --no-progress
@@ -72,6 +73,7 @@ composer check-platform-reqs
 composer test:unit
 composer test:golden
 composer analyse
+composer test:integration
 ```
 
 Run the lowest-supported sequence separately because it rewrites `vendor/`.
@@ -177,6 +179,14 @@ Run these commands from a Git checkout. CI runs the same commands in the
   with default stability and isolated Composer home and cache. It requires
   network access to Packagist and proves that every runtime dependency
   resolves to a Stable release. It is not Published Artifact Verification.
+- `tools/verify-published-artifact.sh <exact-version> <qualified-commit-sha>
+  <qualified-git-archive-sha256>` is Published Artifact Verification. Run it
+  after the version is available on Packagist, with the commit and the Git
+  archive SHA-256 from the retained release qualification evidence. It installs
+  the exact version from Packagist in a fresh, isolated Composer root. It proves
+  that Composer installed `dist`, that the tag and the package references point
+  to the qualified commit, and that every installed file equals the qualified
+  archive. It needs network access and changes nothing in the repository.
 
 The RC.3 qualification and published artifact verification are recorded in
 [#42](https://github.com/Maatify-ltd/php-eligibility/pull/42) for tag
