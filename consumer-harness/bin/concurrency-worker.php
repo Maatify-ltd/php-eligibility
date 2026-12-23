@@ -52,7 +52,7 @@ fail('Worker B unexpectedly created a duplicate Rule.');
 
 function connect(): PDO
 {
-    return new PDO(sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', required('ELIGIBILITY_HARNESS_DB_HOST'), required('ELIGIBILITY_HARNESS_DB_PORT'), required('ELIGIBILITY_HARNESS_DB_NAME')), required('ELIGIBILITY_HARNESS_DB_USER'), required('ELIGIBILITY_HARNESS_DB_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]);
+    return new PDO(sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', required('ELIGIBILITY_HARNESS_DB_HOST'), required('ELIGIBILITY_HARNESS_DB_PORT'), required('ELIGIBILITY_HARNESS_DB_NAME')), required('ELIGIBILITY_HARNESS_DB_USER'), required('ELIGIBILITY_HARNESS_DB_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false, \Pdo\Mysql::ATTR_MULTI_STATEMENTS => false]);
 }
 function required(string $name): string
 {

@@ -61,7 +61,7 @@ for the documentation shipped with the published RC.3 release.
 - **Publication state at qualification:** `1.0.0-rc.4` unpublished.
 - **Published RC at qualification:** [`v1.0.0-rc.3` on Packagist](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.3) ([published artifact verification](https://github.com/Maatify-ltd/php-eligibility/pull/42#issuecomment-6886363943)).
 - **Published Stable at qualification:** None.
-- **Persistence:** The target requires Stable `maatify/php-persistence ^1.0`.
+- **Persistence:** The target requires Stable `maatify/php-persistence ^1.2`.
 
 ## Key Features
 
@@ -98,14 +98,14 @@ for the dependency versions of published releases.
 | PHP (Composer range) | `>=8.4.27 <8.5.0 \|\| >=8.5.12 <8.6.0` |
 | PHP (verified minors) | PHP 8.4 and PHP 8.5, each on a Stable patch at or above its floor in CI |
 | PHP extensions | `ext-pdo`, `ext-pdo_mysql`, `ext-pcre` |
-| Runtime packages | `maatify/exceptions` (`^1.0`), `maatify/php-persistence` (`^1.0`) |
+| Runtime packages | `maatify/exceptions` (`^1.0`), `maatify/php-persistence` (`^1.2`) |
 | Database | MySQL-compatible database-server semantics through direct PDO (capability-based; no minimum product version is declared — see [Persistence and Schema](#persistence-and-schema)) |
 
 Eligibility uses the shared `SavepointTransactionRunnerInterface` and
 `PdoSavepointTransactionRunner` for transaction ownership, operation-local
 savepoints, cleanup, and preservation of the original `Throwable`. Published
 Eligibility `1.0.0-rc.3` uses Persistence `1.0.0-rc.1`; the `1.0.0-rc.4`
-target uses Stable Persistence `^1.0`.
+target uses Stable Persistence `^1.2`.
 
 The database contract requires transactional InnoDB-style package-owned table
 behavior, binary-safe exact-value storage/comparison, the bounded indexed-key
@@ -167,11 +167,14 @@ use Maatify\Eligibility\Evaluation\ValueObject\Context;
 use Maatify\Eligibility\Evaluation\ValueObject\ContextDimension;
 use Maatify\Eligibility\ValueObject\Subject;
 
-$pdo = new PDO('mysql:host=127.0.0.1;dbname=app;charset=utf8mb4', 'app', 'secret', [
+$connect = static fn(bool $multiStatements): PDO => new PDO('mysql:host=127.0.0.1;dbname=app;charset=utf8mb4', 'app', 'secret', [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_EMULATE_PREPARES => false,
+    Pdo\Mysql::ATTR_MULTI_STATEMENTS => $multiStatements,
 ]);
-$pdo->exec(file_get_contents(__DIR__ . '/vendor/maatify/php-eligibility/schema/eligibility_rules.sql'));
+// Only the schema setup needs multi-statements. Keep them off at runtime.
+$connect(true)->exec(file_get_contents(__DIR__ . '/vendor/maatify/php-eligibility/schema/eligibility_rules.sql'));
+$pdo = $connect(false);
 
 $factory = new PdoEligibilityRuntimeFactory($pdo);
 $management = $factory->createManagementService();
@@ -253,7 +256,8 @@ Public surface (see the
   `SubjectDecisionDTO`, `SubjectDecisionCollectionDTO`.
 - **Exceptions:** `EligibilityExceptionInterface`, `InvalidEligibilityInputException`,
   `RuleNotFoundException`, `RuleIdentityConflictException`,
-  `RuleConcurrencyConflictException`, `InvalidPersistedRuleStateException`
+  `RuleConcurrencyConflictException`, `RuleMutationSettlementException`,
+  `InvalidPersistedRuleStateException`
   (backed by the shared `maatify/exceptions` hierarchy). Unknown/external
   storage failures (for example an unclassified `PDOException`) propagate
   unchanged rather than being forced into the Eligibility marker.

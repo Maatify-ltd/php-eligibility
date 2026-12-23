@@ -180,21 +180,16 @@ final class EligibilityManagementService implements EligibilityManagementService
                     continue;
                 }
 
-                if ($existingRule->effect !== $desiredRule->effect) {
+                if (
+                    $existingRule->effect !== $desiredRule->effect
+                    || $existingRule->lifecycle === RuleLifecycleEnum::INACTIVE
+                ) {
                     $this->assertMutationSucceeded(
-                        $this->commandRepository->updateEffect(new UpdateRuleEffectCommand(
+                        $this->mutationSupport->writeLockedRuleState(
                             $existingRule->naturalIdentity(),
                             $desiredRule->effect,
-                        )),
-                        $existingRule->naturalIdentity(),
-                    );
-                }
-
-                if ($existingRule->lifecycle === RuleLifecycleEnum::INACTIVE) {
-                    $this->assertMutationSucceeded(
-                        $this->commandRepository->reactivate(new ReactivateRuleCommand(
-                            $existingRule->naturalIdentity(),
-                        )),
+                            RuleLifecycleEnum::ACTIVE,
+                        ),
                         $existingRule->naturalIdentity(),
                     );
                 }
@@ -206,9 +201,11 @@ final class EligibilityManagementService implements EligibilityManagementService
                     && !isset($desiredValues[$this->stringKey($existingRule->dimensionValue)])
                 ) {
                     $this->assertMutationSucceeded(
-                        $this->commandRepository->deactivate(new DeactivateRuleCommand(
+                        $this->mutationSupport->writeLockedRuleState(
                             $existingRule->naturalIdentity(),
-                        )),
+                            null,
+                            RuleLifecycleEnum::INACTIVE,
+                        ),
                         $existingRule->naturalIdentity(),
                     );
                 }

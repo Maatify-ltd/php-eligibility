@@ -6,12 +6,13 @@
 |---|---|
 | Decision ID | DEC-008 |
 | Title | Stable Persistence adoption |
-| Status | ACTIVE |
+| Status | SUPERSEDED |
 | Date | 2026-11-29 |
 | Scope / Concern | Shared Pagination and Transaction dependency and RC.3 compatibility |
 | Decision Authority / Deciders | Project Owner approved the pre-Stable transition after review of the compatibility findings. See the [recorded transition](https://github.com/Maatify-ltd/php-eligibility/pull/46#issuecomment-7248021027). |
 | Canonical Contract / Current Owner | [Package Reference](../../ELIGIBILITY_PACKAGE_REFERENCE.md) and [Composer manifest](../../composer.json) |
 | Supersedes | [DEC-006](DEC-006-persistence-rc-trial.md) |
+| Superseded By | [DEC-009](DEC-009-shared-matched-mutation.md) |
 
 ## Context
 

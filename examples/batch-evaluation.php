@@ -71,7 +71,9 @@ function connectBatchDatabaseOrSkip(): PDO
         throw new RuntimeException('The package schema asset could not be read.');
     }
 
-    $pdo = new PDO(
+    // The schema asset holds several statements. The runtime connection keeps
+    // multi-statements off, as the Rule effect and lifecycle commands require.
+    $connect = static fn(bool $multiStatements): PDO => new PDO(
         sprintf(
             'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
             (string) getenv('ELIGIBILITY_DB_HOST'),
@@ -84,11 +86,12 @@ function connectBatchDatabaseOrSkip(): PDO
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_EMULATE_PREPARES => false,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            \Pdo\Mysql::ATTR_MULTI_STATEMENTS => $multiStatements,
         ],
     );
-    $pdo->exec($schema);
+    $connect(true)->exec($schema);
 
-    return $pdo;
+    return $connect(false);
 }
 
 $pdo = connectBatchDatabaseOrSkip();

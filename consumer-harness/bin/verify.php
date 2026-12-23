@@ -87,8 +87,8 @@ if ($schema === false) {
     fail('The documented package schema asset is missing from the installed dependency.');
 }
 
+connectToRealMysql(true)->exec($schema);
 $pdo = connectToRealMysql();
-$pdo->exec($schema);
 
 $runId = getenv('ELIGIBILITY_HARNESS_RUN_ID');
 $runId = is_string($runId) && $runId !== '' ? $runId : 'manual';
@@ -221,7 +221,8 @@ echo "REAL_MYSQL_POST_RESIDUE=PASS\n";
 echo "REAL_MYSQL_RESIDUE=PASS\n";
 echo "CONSUMER_HARNESS_RUN=" . $runId . " RESULT=PASS\n";
 
-function connectToRealMysql(): PDO
+/** The schema asset needs multi-statements; the runtime connection keeps them off. */
+function connectToRealMysql(bool $multiStatements = false): PDO
 {
     $host = environment('ELIGIBILITY_HARNESS_DB_HOST');
     $portValue = environment('ELIGIBILITY_HARNESS_DB_PORT');
@@ -236,6 +237,7 @@ function connectToRealMysql(): PDO
         [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_EMULATE_PREPARES => false,
+            \Pdo\Mysql::ATTR_MULTI_STATEMENTS => $multiStatements,
         ],
     );
 }

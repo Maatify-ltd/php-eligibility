@@ -28,6 +28,7 @@ use Maatify\Eligibility\Evaluation\ValueObject\EligibilityDecision;
 use Maatify\Eligibility\Exception\EligibilityExceptionInterface;
 use Maatify\Eligibility\Exception\InvalidEligibilityInputException;
 use Maatify\Eligibility\Exception\RuleConcurrencyConflictException;
+use Maatify\Eligibility\Exception\RuleMutationSettlementException;
 use Maatify\Eligibility\Exception\RuleIdentityConflictException;
 use Maatify\Eligibility\Exception\InvalidPersistedRuleStateException;
 use Maatify\Eligibility\Exception\RuleNotFoundException;
@@ -498,6 +499,19 @@ final class PublicContractTest extends TestCase
         self::assertInstanceOf(EligibilityExceptionInterface::class, $concurrency);
         self::assertInstanceOf(ConflictMaatifyException::class, $concurrency);
         self::assertSame($previous, $concurrency->getPrevious());
+        self::assertFalse($concurrency->connectionDiscardRequired());
+        self::assertTrue((new RuleConcurrencyConflictException(connectionDiscardRequired: true))->connectionDiscardRequired());
+    }
+
+    #[Test]
+    public function unconfirmedMutationExceptionUsesTheSystemHierarchyAndRetainsPrevious(): void
+    {
+        $previous = new \RuntimeException('connection lost');
+        $unconfirmed = new RuleMutationSettlementException($previous);
+
+        self::assertInstanceOf(SystemMaatifyException::class, $unconfirmed);
+        self::assertSame($previous, $unconfirmed->getPrevious());
+        self::assertFalse($unconfirmed->isSafe());
     }
 
     #[Test]
@@ -528,6 +542,7 @@ final class PublicContractTest extends TestCase
             new RuleIdentityConflictException($identity),
             new RuleConcurrencyConflictException(),
             new InvalidPersistedRuleStateException('invalid persisted state'),
+            new RuleMutationSettlementException(new \RuntimeException('connection lost')),
         ];
 
         foreach ($exceptions as $exception) {
