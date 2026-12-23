@@ -23,8 +23,8 @@ Supported Consumer Contract merely because they are visible here.
 
 ## Release and Security
 
-- [CHANGELOG.md](CHANGELOG.md) — `1.0.0-rc.5` target (unpublished at qualification), published releases, and compatibility changes.
-- [Published RC.4 at qualification](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.4) — previous exact Composer release; [RC.4 published artifact verification](https://github.com/Maatify-ltd/php-eligibility/issues/45#issuecomment-7999013998).
+- [CHANGELOG.md](CHANGELOG.md) — published releases and compatibility changes.
+- [Published RC.5](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.5) — exact Composer release; [published artifact verification](https://github.com/Maatify-ltd/php-eligibility/pull/60#issuecomment-8001355303).
 - [SECURITY.md](SECURITY.md) — pre-Stable security state, reporting route, and scope.
 
 ## Optional
