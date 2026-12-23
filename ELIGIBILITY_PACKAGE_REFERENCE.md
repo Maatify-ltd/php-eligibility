@@ -961,6 +961,10 @@ In every error mode, a failed operation cannot report success, an empty
 result, or a missing Rule. The connection's error mode and ownership of any
 Host outer transaction stay with the caller.
 
+The caller also retains control of `PDO::ATTR_CASE`. Every operation returns
+the same result with `PDO::CASE_NATURAL`, `PDO::CASE_LOWER`, and
+`PDO::CASE_UPPER`, and the package does not change the attribute.
+
 Named exception classes and constructor contracts are recorded in the current Public Runtime API inventory; the marker name, shared hierarchy ownership, semantic-conversion boundary, and propagation behavior above are frozen for RC.3.
 
 Public/domain contracts MUST remain typed and MUST NOT use associative arrays as their API model.

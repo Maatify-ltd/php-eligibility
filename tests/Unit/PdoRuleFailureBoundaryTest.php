@@ -6,6 +6,7 @@ namespace Maatify\Eligibility\Tests\Unit;
 
 use Closure;
 use Maatify\Eligibility\Enum\RuleEffectEnum;
+use Maatify\Eligibility\Exception\InvalidPersistedRuleStateException;
 use Maatify\Eligibility\Exception\RuleConcurrencyConflictException;
 use Maatify\Eligibility\Exception\RuleMutationSettlementException;
 use Maatify\Eligibility\Management\Command\CleanupSubjectCommand;
@@ -254,6 +255,28 @@ final class PdoRuleFailureBoundaryTest extends TestCase
         yield 'statement logging' => [false, 'STATEMENT', [$lookup]];
         yield 'statement logging, PDO::CASE_LOWER' => [false, 'STATEMENT', [$lookup], 'value'];
         yield 'row logging, PDO::CASE_LOWER' => [false, 'ROW', [$lookup, $request], 'value'];
+    }
+
+    #[Test]
+    public function aMissingColumnIsStillReportedWithUpperCaseNames(): void
+    {
+        $statement = $this->createStub(PDOStatement::class);
+        $statement->method('bindValue')->willReturn(true);
+        $statement->method('execute')->willReturn(true);
+        $statement->method('errorCode')->willReturn('00000');
+        $statement->method('fetchAll')->willReturn([[
+            'SUBJECT_TYPE' => 'product',
+            'SUBJECT_ID' => '150',
+            'DIMENSION_KEY' => 'country',
+            'DIMENSION_VALUE' => 'EG',
+            'LIFECYCLE' => 'active',
+        ]]);
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('prepare')->willReturn($statement);
+
+        $this->expectException(InvalidPersistedRuleStateException::class);
+        $this->expectExceptionMessage('Missing required persisted column `effect`.');
+        (new PdoRuleManagementQuery($pdo))->findByIdentity(new RuleIdentity('product', '150', 'country', 'EG'));
     }
 
     #[Test]

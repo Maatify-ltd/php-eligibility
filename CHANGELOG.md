@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Evaluation, the management reads, and `replaceDimensionRules()` work on a
+  connection with `PDO::ATTR_CASE` set to `PDO::CASE_UPPER`. They raised
+  `InvalidPersistedRuleStateException` for a missing column although the stored
+  Rules were valid.
+
 ## [1.0.0-rc.4] - 2026-12-23
 
 Published on [Packagist](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.4). [Published artifact verification](https://github.com/Maatify-ltd/php-eligibility/issues/45#issuecomment-7999013998).

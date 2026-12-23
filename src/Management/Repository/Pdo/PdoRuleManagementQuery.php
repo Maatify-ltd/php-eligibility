@@ -125,7 +125,7 @@ final class PdoRuleManagementQuery implements RuleManagementQueryInterface
             $descriptor,
             $pageRequest,
             self::rulePaginationConfig(),
-            fn(array $row): Rule => $this->hydrate($row),
+            fn(array $row): Rule => $this->hydrate(self::lowerCaseColumns($row)),
         );
     }
 
@@ -166,7 +166,7 @@ final class PdoRuleManagementQuery implements RuleManagementQueryInterface
             self::activeDimensionKeyPaginationConfig(),
             fn(array $row): ActiveDimensionKeyDTO => new ActiveDimensionKeyDTO(
                 $this->validatedColumn(
-                    $row,
+                    self::lowerCaseColumns($row),
                     'dimension_key',
                     static fn(string $value): string => CanonicalString::validateDimensionKey($value),
                 ),
