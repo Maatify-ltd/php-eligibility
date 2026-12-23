@@ -4,7 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-## [1.0.0-rc.5]
+## [1.0.0-rc.5] - 2026-12-23
+
+Published on [Packagist](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.5). [Published artifact verification](https://github.com/Maatify-ltd/php-eligibility/pull/60#issuecomment-8001355303).
 
 ### Fixed
 
@@ -150,7 +152,8 @@ change the package's Eligibility business or evaluation semantics.
 
 - B1 structural and invariant failures now use a typed Eligibility exception backed by the shared Maatify validation hierarchy, `RuleReference` now exposes the canonical direct fields, and the runtime PCRE extension contract is declared.
 
-[Unreleased]: https://github.com/Maatify-ltd/php-eligibility/compare/v1.0.0-rc.4...HEAD
+[Unreleased]: https://github.com/Maatify-ltd/php-eligibility/compare/v1.0.0-rc.5...HEAD
+[1.0.0-rc.5]: https://github.com/Maatify-ltd/php-eligibility/releases/tag/v1.0.0-rc.5
 [1.0.0-rc.4]: https://github.com/Maatify-ltd/php-eligibility/releases/tag/v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/Maatify-ltd/php-eligibility/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/Maatify-ltd/php-eligibility/releases/tag/v1.0.0-rc.2

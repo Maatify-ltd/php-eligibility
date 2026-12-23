@@ -5,10 +5,9 @@
 
 ## Supported Versions
 
-This artifact targets `v1.0.0-rc.5` (Release Candidate), unpublished at qualification.
-The latest published release at qualification was [`v1.0.0-rc.4`](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.4)
-([RC.4 published artifact verification](https://github.com/Maatify-ltd/php-eligibility/issues/45#issuecomment-7999013998)).
-Both are release candidates. There is no Stable release or Stable support commitment.
+The latest published release is [`v1.0.0-rc.5`](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.5).
+See the [published artifact verification](https://github.com/Maatify-ltd/php-eligibility/pull/60#issuecomment-8001355303).
+It is a release candidate. There is no Stable release or Stable support commitment.
 
 ## Reporting a Vulnerability
 

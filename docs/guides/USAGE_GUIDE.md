@@ -21,8 +21,8 @@ defines the meaning of Subject types and Context dimensions, wires the package's
 PDO adapters, manages the package-owned schema, and maps the typed result to its
 own API or UI behavior.
 
-This guide describes the `1.0.0-rc.5` target with Stable Persistence. For
-published releases, see the guides at the [RC.4 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.4/docs/guides/USAGE_GUIDE.md),
+This guide describes `1.0.0-rc.5` with Stable Persistence. For
+earlier releases, see the guides at the [RC.4 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.4/docs/guides/USAGE_GUIDE.md),
 the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.3/docs/guides/USAGE_GUIDE.md)
 and the [RC.2 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/docs/guides/USAGE_GUIDE.md).
 
@@ -57,13 +57,12 @@ connection for every Eligibility adapter and the shared transaction runner.
 ## Upgrading from Eligibility RC.4
 
 The upgrade needs no change in code, schema, or connection settings. RC.4 and
-the `1.0.0-rc.5` target have the same public API and dependency constraints.
-After `1.0.0-rc.5` is published, run
+RC.5 have the same public API and dependency constraints. Run
 `composer require maatify/php-eligibility:1.0.0-rc.5@RC`.
 
 Every operation now works with `PDO::ATTR_CASE` set to `PDO::CASE_UPPER`. With
-RC.4, evaluation, the management reads, and
-`replaceDimensionRules()` failed on it.
+RC.4, evaluation, the management reads, and `replaceDimensionRules()` failed on
+it.
 
 ## Upgrading from Eligibility RC.3
 
@@ -77,8 +76,7 @@ page migration described below before updating your installed dependencies.
    directly requires Persistence, set a compatible Stable constraint with
    `composer require 'maatify/php-persistence:^1.2' --no-update`.
 2. Resolve Eligibility and its dependencies together with
-   `--with-all-dependencies` so Composer can replace the locked RC.1. After
-   `1.0.0-rc.5` is published, run
+   `--with-all-dependencies` so Composer can replace the locked RC.1. Run
    `composer require maatify/php-eligibility:1.0.0-rc.5@RC --with-all-dependencies`.
    For a checkout, configure the path repository described in
    [Development access](../../README.md#development-access), then run
