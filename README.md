@@ -10,8 +10,8 @@
 
 **Package status:**<br>
 [![Release state](https://img.shields.io/badge/Status-Release%20Candidate-orange)](#status)
-[![Version](https://img.shields.io/badge/Version-1.0.0--rc.3-orange)](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.3)
-[![PHP](https://img.shields.io/badge/PHP-8.4.27%2B%20%2F%208.5.12%2B-8892BF)](composer.json)
+[![Version](https://img.shields.io/badge/Target-1.0.0--rc.4-orange)](#status)
+[![PHP](https://img.shields.io/badge/PHP-%5E8.4-8892BF)](composer.json)
 [![License](https://img.shields.io/badge/License-proprietary-lightgrey)](LICENSE)
 [![PHPStan](https://img.shields.io/badge/PHPStan-level%20max-success)](https://github.com/Maatify-ltd/php-eligibility/actions/workflows/ci-quality.yml)
 
@@ -20,7 +20,6 @@
 [![Monthly Downloads](https://img.shields.io/packagist/dm/maatify/php-eligibility?label=Monthly%20Downloads)](https://packagist.org/packages/maatify/php-eligibility)
 [![Total Downloads](https://img.shields.io/packagist/dt/maatify/php-eligibility?label=Total%20Downloads)](https://packagist.org/packages/maatify/php-eligibility)
 [![Maatify Ecosystem](https://img.shields.io/badge/Maatify-Ecosystem-blueviolet)](https://github.com/Maatify-ltd)
-[![Install](https://img.shields.io/badge/Install-1.0.0--rc.3-blue)](#installation)
 
 **Documentation:**<br>
 [![Changelog](https://img.shields.io/badge/Changelog-View-blue)](CHANGELOG.md)
@@ -53,14 +52,16 @@ The package knows external identities only. It does not know the database
 model, lifecycle, or implementation of the domains that own those identities.
 
 The [Package Reference](ELIGIBILITY_PACKAGE_REFERENCE.md) documents the
-current API. See the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.3)
-for the documentation shipped with the published release.
+`1.0.0-rc.4` target. See the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.3)
+for the documentation shipped with the published RC.3 release.
 
 ## Status
 
-- **Published RC:** [`v1.0.0-rc.3` on Packagist](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.3).
-- **Published Stable:** None.
-- **Published artifact verification:** [PASS on `bb1dec9`](https://github.com/Maatify-ltd/php-eligibility/pull/42#issuecomment-6886363943).
+- **Release artifact target:** `1.0.0-rc.4` (Release Candidate).
+- **Publication state at qualification:** `1.0.0-rc.4` unpublished.
+- **Published RC at qualification:** [`v1.0.0-rc.3` on Packagist](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.3) ([published artifact verification](https://github.com/Maatify-ltd/php-eligibility/pull/42#issuecomment-6886363943)).
+- **Published Stable at qualification:** None.
+- **Persistence:** The target requires Stable `maatify/php-persistence ^1.2`.
 
 ## Key Features
 
@@ -85,21 +86,27 @@ for the documentation shipped with the published release.
   locking; no Host foreign keys or joins.
 - Typed package exceptions on the shared `maatify/exceptions` hierarchy,
   including classification of malformed persisted Rule state, with unknown
-  external throwables propagated unchanged.
+  external throwables propagated unchanged unless a Rule command must report
+  that its connection has to be discarded.
 
 ## Requirements
 
+These requirements describe the `1.0.0-rc.4` target. See [Installation](#installation)
+for the dependency versions of published releases.
+
 | Requirement | Constraint |
 |---|---|
-| PHP | `8.4.27+` on PHP 8.4 or `8.5.12+` on PHP 8.5 |
+| PHP (Composer range) | `^8.4` |
+| PHP (verified minors) | PHP 8.4, 8.5, and 8.6, each on a Stable release in CI |
 | PHP extensions | `ext-pdo`, `ext-pdo_mysql`, `ext-pcre` |
-| Runtime packages | `maatify/exceptions` (`^1.0`), `maatify/php-persistence` (`1.0.0-rc.1`) |
+| Runtime packages | `maatify/exceptions` (`^1.0`), `maatify/php-persistence` (`^1.2`) |
 | Database | MySQL-compatible database-server semantics through direct PDO (capability-based; no minimum product version is declared — see [Persistence and Schema](#persistence-and-schema)) |
 
-Published Eligibility `1.0.0-rc.3` uses `maatify/php-persistence 1.0.0-rc.1` for
-`SavepointTransactionRunnerInterface` and `PdoSavepointTransactionRunner`.
-Eligibility delegates transaction ownership, operation-local savepoints,
-cleanup, and original-`Throwable` preservation to that shared API.
+Eligibility uses the shared `SavepointTransactionRunnerInterface` and
+`PdoSavepointTransactionRunner` for transaction ownership, operation-local
+savepoints, cleanup, and preservation of the original `Throwable`. Published
+Eligibility `1.0.0-rc.3` uses Persistence `1.0.0-rc.1`; the `1.0.0-rc.4`
+target uses Stable Persistence `^1.2`.
 
 The database contract requires transactional InnoDB-style package-owned table
 behavior, binary-safe exact-value storage/comparison, the bounded indexed-key
@@ -110,26 +117,36 @@ executed MariaDB verification.
 
 ## Installation
 
-Install `1.0.0-rc.3` from Packagist. The root project explicitly allows the
-Persistence RC while keeping Composer's default minimum stability.
+After `1.0.0-rc.4` is published, install the exact target from Packagist.
+Until then the command does not resolve. The root project keeps Composer's
+default minimum stability, and Persistence resolves to a Stable `1.x` release
+without an extra root requirement.
 
 ```bash
-composer require maatify/php-eligibility:1.0.0-rc.3@RC maatify/php-persistence:1.0.0-rc.1@RC
+composer require maatify/php-eligibility:1.0.0-rc.4@RC
 ```
 
-For RC.2, use the [published RC.2 guide](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.2)
-and its PHP `^8.4` requirements.
+Projects on RC.3 must remove or update the explicit root pin to Persistence
+`1.0.0-rc.1@RC` first; see the
+[upgrade notes](docs/guides/USAGE_GUIDE.md#upgrading-from-eligibility-rc3).
+For RC.3 and RC.2, use the guides at the
+[RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.3) and the
+[RC.2 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.2).
 
 ### Development access
 
-For development access only, use a local checkout of the development branch through a Composer path repository. The checkout examples
-below use the new shared Persistence API. From your consumer project:
+For development access, use a local checkout through a Composer path repository.
+Choose a revision that requires Stable Persistence. If your project already
+uses Eligibility RC.3, follow the
+[upgrade notes](docs/guides/USAGE_GUIDE.md#upgrading-from-eligibility-rc3)
+before resolving the checkout.
 
 ```bash
 git clone https://github.com/Maatify-ltd/php-eligibility.git .tools/php-eligibility
 # Check out the development revision you want to test.
 composer config repositories.php-eligibility '{"type":"path","url":".tools/php-eligibility","options":{"symlink":true,"versions":{"maatify/php-eligibility":"dev-local"}}}'
-composer require maatify/php-eligibility:dev-local maatify/php-persistence:1.0.0-rc.1@RC
+composer require maatify/php-eligibility:dev-local --with-all-dependencies
+composer show maatify/php-persistence
 ```
 
 The `dev-local` identity comes from the path repository configuration. For developing the library itself (running the full local parity suite),
@@ -151,11 +168,14 @@ use Maatify\Eligibility\Evaluation\ValueObject\Context;
 use Maatify\Eligibility\Evaluation\ValueObject\ContextDimension;
 use Maatify\Eligibility\ValueObject\Subject;
 
-$pdo = new PDO('mysql:host=127.0.0.1;dbname=app;charset=utf8mb4', 'app', 'secret', [
+$connect = static fn(bool $multiStatements): PDO => new PDO('mysql:host=127.0.0.1;dbname=app;charset=utf8mb4', 'app', 'secret', [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_EMULATE_PREPARES => false,
+    Pdo\Mysql::ATTR_MULTI_STATEMENTS => $multiStatements,
 ]);
-$pdo->exec(file_get_contents(__DIR__ . '/vendor/maatify/php-eligibility/schema/eligibility_rules.sql'));
+// Only the schema setup needs multi-statements. Keep them off at runtime.
+$connect(true)->exec(file_get_contents(__DIR__ . '/vendor/maatify/php-eligibility/schema/eligibility_rules.sql'));
+$pdo = $connect(false);
 
 $factory = new PdoEligibilityRuntimeFactory($pdo);
 $management = $factory->createManagementService();
@@ -237,10 +257,12 @@ Public surface (see the
   `SubjectDecisionDTO`, `SubjectDecisionCollectionDTO`.
 - **Exceptions:** `EligibilityExceptionInterface`, `InvalidEligibilityInputException`,
   `RuleNotFoundException`, `RuleIdentityConflictException`,
-  `RuleConcurrencyConflictException`, `InvalidPersistedRuleStateException`
+  `RuleConcurrencyConflictException`, `RuleMutationSettlementException`,
+  `InvalidPersistedRuleStateException`
   (backed by the shared `maatify/exceptions` hierarchy). Unknown/external
   storage failures (for example an unclassified `PDOException`) propagate
-  unchanged rather than being forced into the Eligibility marker.
+  unchanged, except when an effect or lifecycle command must report
+  `RuleMutationSettlementException`.
 
 ## Host responsibilities
 
@@ -248,6 +270,9 @@ Apply the schema before creating the runtime. The Host owns access control,
 tenant isolation, PDO configuration, and any outer transaction. See the
 [Package Reference](ELIGIBILITY_PACKAGE_REFERENCE.md) for rule evaluation,
 transaction participation, and the typed errors returned by the package.
+The effect and lifecycle commands refuse some connections, such as persistent
+ones, `PDO` subclasses, and SERIALIZABLE sessions. See the
+[connection conditions](ELIGIBILITY_PACKAGE_REFERENCE.md#single-rule-command-connections).
 
 ## Documentation
 
@@ -261,7 +286,7 @@ installing or trying the package.
 | [Usage Guide](docs/guides/USAGE_GUIDE.md) | Consumer-facing API guide, capability decision map, input/output types, transaction notes, and links to runnable examples. |
 | [Runnable Examples](examples/) | Standalone public-API examples for evaluation, batch evaluation, management, replacement, PDO wiring, and typed exception handling. |
 | [Schema](schema/README.md) | Persistence contract, tables, bounds, applying/reapplying, and the local MySQL fixture. |
-| [CHANGELOG](CHANGELOG.md) | Published releases and compatibility changes. |
+| [CHANGELOG](CHANGELOG.md) | The `1.0.0-rc.4` target, published releases, and compatibility changes. |
 | [Security Policy](SECURITY.md) | Support state, vulnerability reporting, and scope. |
 | [Contributing Guide](CONTRIBUTING.md) | Contribution expectations, local verification, and PR requirements. |
 | [Code of Conduct](CODE_OF_CONDUCT.md) | Community rules and reporting. |
@@ -293,7 +318,7 @@ Eligibility-owned.
 - PHPStan **level max**, zero errors, no baseline and no suppressions.
 - Unit, Golden (60 canonical acceptance scenarios with an executable evidence
   map), real-MySQL Integration, and concurrency/invariant suites.
-- Real-service Integration is run on both supported PHP minors with a repeated
+- Real-service Integration is run on every verified PHP minor with a repeated
   run for cleanup/repeatability evidence; there is no SQLite or mock substitute.
 - Consumer Verification Harness: two clean external-consumer runs using
   production autoload, public contracts, and the real persistence boundary.
@@ -302,7 +327,7 @@ Eligibility-owned.
 
 ## Development and Testing
 
-Prerequisites: PHP `8.4.27+` on PHP 8.4 or `8.5.12+` on PHP 8.5, Composer, Docker (for the real MySQL fixture).
+Prerequisites: PHP `^8.4`, Composer, Docker (for the real MySQL fixture).
 
 The repository development and verification workflow requires Composer `2.10.x`;
 this is a tooling policy only and is not a runtime or consumer install
@@ -315,7 +340,7 @@ composer --version | grep -Eq '^Composer version 2\.10\.'
 Resolve the latest-compatible dependencies and run the local aggregate gate:
 
 ```bash
-composer update --no-interaction --prefer-dist --no-progress
+tools/resolve-latest-dependencies.sh
 tools/check-local.sh                     # Docker-free local gates, Unit, and Golden
 tools/check-local.sh --with-integration  # adds fresh Integration, Harness, and examples lifecycles
 composer test:integration                # focused fresh real-MySQL Integration lifecycle
@@ -324,17 +349,18 @@ composer test:examples                     # focused fresh standalone-example sm
 ```
 
 The maintained verification commands require Composer `2.10.x`, a working
-Docker daemon with `docker compose`, PHP `8.4.27+` on PHP 8.4 or `8.5.12+` on PHP 8.5, and `pdo_mysql`. Each real
+Docker daemon with `docker compose`, PHP `^8.4`, and `pdo_mysql`. Each real
 service command provisions and tears down its own disposable Compose project
 with a dynamic loopback-only MySQL port; manual service startup is not needed.
 
-CI checks the actual PHP patch floor with `php tools/check-php-floor.php`
-on PHP 8.4 and 8.5. The [contributing guide](CONTRIBUTING.md) documents the
-latest-compatible and lowest-supported dependency runs.
+CI records the actual Stable PHP release with `php
+tools/check-php-interpreter.php` on PHP 8.4, 8.5, and 8.6. The [contributing
+guide](CONTRIBUTING.md) documents the latest-compatible and lowest-supported
+dependency runs.
 
 ## License
 
-Use requires a separate written license from Maatify. See [LICENSE](LICENSE).
+Use requires a separate written license from Maatify Ltd. See [LICENSE](LICENSE).
 
 ## Author
 

@@ -12,24 +12,48 @@ use Maatify\Eligibility\Exception\InvalidPersistedRuleStateException;
 use Maatify\Eligibility\ValueObject\Rule;
 use Maatify\Eligibility\ValueObject\Subject;
 use PDO;
+use PDOException;
 use PDOStatement;
 use ValueError;
 
-/** @internal Shared direct-PDO row binding and Rule hydration only. */
+/** @internal Shared direct-PDO execution and Rule hydration. */
 trait PdoRuleHydrationTrait
 {
+    private function prepareStatement(string $sql): PDOStatement
+    {
+        $statement = $this->pdo->prepare($sql);
+        if ($statement === false) {
+            throw self::reportedPdoFailure($this->pdo, 'prepare');
+        }
+
+        return $statement;
+    }
+
     /** @param list<string|int> $parameters */
     private function bindAndExecute(PDOStatement $statement, array $parameters): void
     {
         foreach ($parameters as $index => $parameter) {
-            $statement->bindValue(
+            if (!$statement->bindValue(
                 $index + 1,
                 $parameter,
                 is_int($parameter) ? PDO::PARAM_INT : PDO::PARAM_STR,
-            );
+            )) {
+                throw self::reportedPdoFailure($statement, 'bind');
+            }
         }
 
-        $statement->execute();
+        if (!$statement->execute()) {
+            throw self::reportedPdoFailure($statement, 'execute');
+        }
+    }
+
+    /** Preserves reported driver evidence when PDO did not throw an exception. */
+    private static function reportedPdoFailure(PDO|PDOStatement $handle, string $operation): PDOException
+    {
+        $failure = new PDOException(sprintf('PDO failed to %s an Eligibility statement.', $operation));
+        $failure->errorInfo = $handle->errorInfo();
+
+        return $failure;
     }
 
     /**
@@ -38,11 +62,16 @@ trait PdoRuleHydrationTrait
      */
     private function fetchRows(string $sql, array $parameters): array
     {
-        $statement = $this->pdo->prepare($sql);
+        $statement = $this->prepareStatement($sql);
         $this->bindAndExecute($statement, $parameters);
 
         /** @var array<int, mixed> $rawRows */
         $rawRows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        $sqlState = $statement->errorCode();
+        if ($sqlState !== null && $sqlState !== '00000') {
+            throw self::reportedPdoFailure($statement, 'fetch');
+        }
+
         /** @var list<array<string, mixed>> $rows */
         $rows = [];
         foreach ($rawRows as $rawRow) {

@@ -150,10 +150,11 @@ final class EligibilityManagementService implements EligibilityManagementService
      */
     public function replaceDimensionRules(ReplaceDimensionRulesCommand $command): void
     {
+        $this->mutationSupport->prepareReplacementTransaction();
         $this->transactionRunner->run(function () use ($command): void {
             $this->mutationSupport->lockSubjectForMutation($command->subject);
 
-            $existingRules = $this->mutationSupport->findAllForSubjectDimension(
+            $existingRules = $this->mutationSupport->lockAllForSubjectDimension(
                 $command->subject,
                 $command->dimensionKey,
             );
@@ -180,22 +181,14 @@ final class EligibilityManagementService implements EligibilityManagementService
                     continue;
                 }
 
-                if ($existingRule->effect !== $desiredRule->effect) {
-                    $this->assertMutationSucceeded(
-                        $this->commandRepository->updateEffect(new UpdateRuleEffectCommand(
-                            $existingRule->naturalIdentity(),
-                            $desiredRule->effect,
-                        )),
+                if (
+                    $existingRule->effect !== $desiredRule->effect
+                    || $existingRule->lifecycle === RuleLifecycleEnum::INACTIVE
+                ) {
+                    $this->mutationSupport->writeLockedRuleState(
                         $existingRule->naturalIdentity(),
-                    );
-                }
-
-                if ($existingRule->lifecycle === RuleLifecycleEnum::INACTIVE) {
-                    $this->assertMutationSucceeded(
-                        $this->commandRepository->reactivate(new ReactivateRuleCommand(
-                            $existingRule->naturalIdentity(),
-                        )),
-                        $existingRule->naturalIdentity(),
+                        $desiredRule->effect,
+                        RuleLifecycleEnum::ACTIVE,
                     );
                 }
             }
@@ -205,11 +198,10 @@ final class EligibilityManagementService implements EligibilityManagementService
                     $existingRule->lifecycle === RuleLifecycleEnum::ACTIVE
                     && !isset($desiredValues[$this->stringKey($existingRule->dimensionValue)])
                 ) {
-                    $this->assertMutationSucceeded(
-                        $this->commandRepository->deactivate(new DeactivateRuleCommand(
-                            $existingRule->naturalIdentity(),
-                        )),
+                    $this->mutationSupport->writeLockedRuleState(
                         $existingRule->naturalIdentity(),
+                        null,
+                        RuleLifecycleEnum::INACTIVE,
                     );
                 }
             }

@@ -27,7 +27,7 @@ final class PdoEligibilityRuntimeFactoryIntegrationTest extends TestCase
     protected function setUp(): void
     {
         $this->pdo = IntegrationDatabase::connect();
-        IntegrationDatabase::applySchema($this->pdo);
+        IntegrationDatabase::applySchema();
         IntegrationDatabase::clearRules($this->pdo);
     }
 

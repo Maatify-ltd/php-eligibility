@@ -1,8 +1,8 @@
 # Eligibility schema
 
 This directory contains the executable schema for package-owned Rule
-persistence and Subject-specific coordination metadata. RC.3 retains the
-schema shipped with RC.2.
+persistence and Subject-specific coordination metadata. The schema is unchanged
+since RC.2.
 
 ## Compatibility contract
 
@@ -37,8 +37,11 @@ not a package minimum version.
   that has participated in replacement or cleanup. A replacement/cleanup
   transaction creates the row if needed and locks it before reading or
   mutating Rules. This explicit coordination row protects initially-empty
-  dimensions without relying on gap-lock behavior. It has no Host foreign key
-  and is deleted by the management cleanup operation for that Subject.
+  dimensions without relying on gap-lock behavior. Other Rule commands do not
+  take it, so a replacement also locks the current Rules of the dimension
+  through `uq_maa_eligibility_rules_natural_identity`, which must
+  keep its name. The coordination row has no Host foreign key and is deleted by
+  the management cleanup operation for that Subject.
 - When a Host transaction is already active, the management service uses the transactional
   `SAVEPOINT`, `ROLLBACK TO SAVEPOINT`, and `RELEASE SAVEPOINT` capabilities
   through `maatify/php-persistence`'s `PdoSavepointTransactionRunner` to make each
@@ -82,6 +85,10 @@ public ordering contract.
 The SQL asset is safe to reapply because it uses `CREATE TABLE IF NOT EXISTS`.
 It does not drop, replace, or truncate an existing valid table. It is an asset,
 not a migration framework and is not run automatically during Composer install.
+
+The asset holds several statements, so apply it on a setup connection that allows
+multi-statements. Create the runtime connection with
+`Pdo\Mysql::ATTR_MULTI_STATEMENTS => false`.
 
 For local Integration tests, use the repository-owned lifecycle:
 

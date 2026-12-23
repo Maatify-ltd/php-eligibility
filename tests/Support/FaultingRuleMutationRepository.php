@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Maatify\Eligibility\Tests\Support;
 
+use Maatify\Eligibility\Enum\RuleEffectEnum;
+use Maatify\Eligibility\Enum\RuleLifecycleEnum;
 use Maatify\Eligibility\ValueObject\Subject;
 use Maatify\Eligibility\Management\Command\CleanupSubjectCommand;
 use Maatify\Eligibility\Management\Command\CreateRuleCommand;
@@ -14,6 +16,7 @@ use Maatify\Eligibility\Management\Repository\RuleCommandRepositoryInterface;
 use Maatify\Eligibility\Management\Repository\RuleMutationSupportInterface;
 use Maatify\Eligibility\ValueObject\Rule;
 use Maatify\Eligibility\ValueObject\RuleCollection;
+use Maatify\Eligibility\ValueObject\RuleIdentity;
 
 /**
  * Real-boundary decorator used only to inject deterministic post-write faults.
@@ -70,9 +73,19 @@ final class FaultingRuleMutationRepository implements RuleCommandRepositoryInter
         $this->repository->lockSubjectForMutation($subject);
     }
 
-    public function findAllForSubjectDimension(Subject $subject, string $dimensionKey): RuleCollection
+    public function prepareReplacementTransaction(): void
     {
-        return $this->repository->findAllForSubjectDimension($subject, $dimensionKey);
+        $this->repository->prepareReplacementTransaction();
+    }
+
+    public function lockAllForSubjectDimension(Subject $subject, string $dimensionKey): RuleCollection
+    {
+        return $this->repository->lockAllForSubjectDimension($subject, $dimensionKey);
+    }
+
+    public function writeLockedRuleState(RuleIdentity $identity, ?RuleEffectEnum $effect, RuleLifecycleEnum $lifecycle): void
+    {
+        $this->repository->writeLockedRuleState($identity, $effect, $lifecycle);
     }
 
     public function deleteSubjectCoordination(Subject $subject): void

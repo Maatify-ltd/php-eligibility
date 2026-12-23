@@ -5,9 +5,8 @@ It explains what the package provides, which public API surface to choose, what
 to send, what to receive, and which responsibilities remain with the Host.
 
 The root [Package Reference](../../ELIGIBILITY_PACKAGE_REFERENCE.md) remains
-the canonical RC.3 public/runtime/behavioral contract and complete Public Runtime
-API inventory. This guide does not replace it or repeat
-its full acceptance matrix.
+the canonical public runtime and behavioral contract and contains the complete
+Public Runtime API inventory.
 
 ## Overview
 
@@ -22,9 +21,9 @@ defines the meaning of Subject types and Context dimensions, wires the package's
 PDO adapters, manages the package-owned schema, and maps the typed result to its
 own API or UI behavior.
 
-This guide describes the RC.3 target and its shared Persistence RC trial. For
-installed `v1.0.0-rc.2`, see the
-[guide at the published tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/docs/guides/USAGE_GUIDE.md).
+This guide describes the `1.0.0-rc.4` target with Stable Persistence. For
+installed releases, see the guides at the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.3/docs/guides/USAGE_GUIDE.md)
+and the [RC.2 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/docs/guides/USAGE_GUIDE.md).
 
 For local development, install dependencies with Composer before running the
 examples:
@@ -53,6 +52,75 @@ executing the schema. If a variable is absent or a guard fails, the example
 prints `SKIP` and exits without attempting a connection. The examples apply
 the package's `schema/eligibility_rules.sql` asset and use the same PDO
 connection for every Eligibility adapter and the shared transaction runner.
+
+## Upgrading from Eligibility RC.3
+
+Published Eligibility RC.3 pins `maatify/php-persistence 1.0.0-rc.1`. The
+`1.0.0-rc.4` target requires Stable Persistence `^1.2`. Prepare for any cached
+page migration described below before updating your installed dependencies.
+
+1. If Persistence is only a transitive dependency, remove its explicit RC.1
+   entry from your Composer root with
+   `composer remove maatify/php-persistence --no-update`. If the application
+   directly requires Persistence, set a compatible Stable constraint with
+   `composer require 'maatify/php-persistence:^1.2' --no-update`.
+2. Resolve Eligibility and its dependencies together with
+   `--with-all-dependencies` so Composer can replace the locked RC.1. After
+   `1.0.0-rc.4` is published, run
+   `composer require maatify/php-eligibility:1.0.0-rc.4@RC --with-all-dependencies`.
+   For a checkout, configure the path repository described in
+   [Development access](../../README.md#development-access), then run
+   `composer require maatify/php-eligibility:dev-local --with-all-dependencies`.
+3. Verify that `composer show maatify/php-persistence` reports Stable `1.2.0`
+   or a later 1.x version.
+4. Check the PDO connection that runs `updateRuleEffect()`, `deactivateRule()`,
+   and `reactivateRule()` against
+   [Single-Rule command connections](../../ELIGIBILITY_PACKAGE_REFERENCE.md#single-rule-command-connections).
+   A connection that worked with RC.3 can now be refused with
+   `InvalidTransactionConfigurationException`, for example a persistent
+   connection, a `PDO` subclass, or SERIALIZABLE isolation. Create it with
+   `Pdo\Mysql::ATTR_MULTI_STATEMENTS => false`, and apply the schema asset on a
+   separate connection.
+5. When one of these commands raises `RuleConcurrencyConflictException` with
+   `connectionDiscardRequired()` true, or `RuleMutationSettlementException`,
+   discard the PDO connection. Read the stored Rule on a new connection before
+   you decide to retry. Do not run these commands inside a transaction runner
+   that sends a rollback on its own, because it would use the discarded
+   connection.
+6. When any Management operation in a Host transaction raises
+   `RuleConcurrencyConflictException` with `transactionRolledBack()` true, the
+   database has already undone the whole transaction. Repeat all of its work,
+   not only the failed command. Check `connectionDiscardRequired()` first:
+   - If it is true, step 5 applies. Send nothing else on that connection, not
+     even `rollBack()`, and repeat the work on a new connection.
+   - If it is false, the failure did not prove that the connection must be
+     discarded, but this is not proof that the connection is usable. If
+     `inTransaction()` still returns true, call `rollBack()` before any other
+     statement, and discard the connection if that call fails.
+7. If you decorate `RuleCommandRepositoryInterface`, for example to audit or
+   invalidate a cache, note that `replaceDimensionRules()` no longer calls its
+   `updateEffect()`, `deactivate()`, or `reactivate()` methods. Decorate
+   `EligibilityManagementServiceInterface` instead.
+
+Keep the published RC.3 dependency constraints if you continue to use that release.
+
+The following changes apply to callers of `inspectRules()` and
+`inspectActiveDimensionKeys()` or callers that build the shared page DTO
+directly.
+
+- `SortDirectionEnum` now reports `Asc` and `Desc` through `->name`, `cases()`,
+  and case reflection. Existing `SortDirectionEnum::ASC` and
+  `SortDirectionEnum::DESC` references still resolve. Use the backing value
+  (`$page->sortDirection->value`) or the JSON `sort_direction` field for
+  persisted or compared direction codes. Both still expose `ASC` and `DESC`.
+- If you cache complete pages using PHP's native serialization, invalidate
+  and regenerate the entries, or read them while Persistence RC.1 is still
+  installed and migrate to a format that stores the backing value. Stable
+  Persistence cannot decode the old enum case embedded in those pages.
+- If you construct `PageResultDTO` yourself, pass a canonical `sortBy`
+  identifier such as `dimension_key`. Stable Persistence rejects a sort
+  identifier ending in a line feed. Pages returned by Eligibility use
+  canonical identifiers.
 
 ## What Eligibility provides
 
@@ -94,8 +162,32 @@ The Host must:
 - Decide which Context dimensions are required for each application flow.
 - Create/configure the caller-owned PDO and apply the schema using a trusted
   database configuration, then pass it to `PdoEligibilityRuntimeFactory`.
+- Give `updateRuleEffect()`, `deactivateRule()`, and `reactivateRule()` a
+  connection that meets the
+  [single-Rule command conditions](../../ELIGIBILITY_PACKAGE_REFERENCE.md#single-rule-command-connections).
 - Use the factory's two service methods for the default Management and
   Evaluation composition; all components use that same PDO connection.
+- Keep the PDO error mode under Host control. A statement failure that PDO
+  reports through a return value in `PDO::ERRMODE_SILENT` or
+  `PDO::ERRMODE_WARNING` still fails the operation:
+  - Statements that Eligibility runs directly raise a `PDOException` that
+    carries the driver's `errorInfo` and follows the same typed-conflict
+    mapping as a thrown PDO failure.
+  - `updateRuleEffect()`, `deactivateRule()`, and `reactivateRule()` raise the
+    shared `MatchedMutationExecutionException`, which carries the SQLSTATE and
+    driver code when available, with the same typed-conflict mapping. A lost
+    connection raises `RuleMutationSettlementException` in every error mode.
+  - `inspectRules()` and `inspectActiveDimensionKeys()` raise the shared
+    `PaginationExecutionException`.
+  - In `replaceDimensionRules()` and `cleanupSubject()`, a failed transaction
+    start, commit, savepoint, or savepoint release raises the shared
+    `TransactionExecutionException`. When the operation has already failed,
+    rollback cleanup is best effort and the original failure propagates
+    unchanged.
+
+  These `maatify/php-persistence` exceptions carry no PDO `errorInfo`. See
+  the [Package Reference](../../ELIGIBILITY_PACKAGE_REFERENCE.md) for the
+  complete failure contract.
 - Own the outer transaction when Eligibility mutation is composed with a larger
   Host operation.
 - Combine the Eligibility decision with the Host domain's own lifecycle and
@@ -360,9 +452,12 @@ direct SQL.
 - **Observable behavior:** The natural identity remains unchanged. Updating an
   inactive Rule does not reactivate it. Repeating the same update is safe.
 - **Relevant typed failures:** Missing identity raises `RuleNotFoundException`;
-  invalid values raise `InvalidEligibilityInputException`.
-- **Transaction/concurrency:** A single direct mutation; the Host owns any
-  surrounding transaction.
+  invalid values raise `InvalidEligibilityInputException`. An ineligible
+  connection raises `InvalidTransactionConfigurationException` before any write.
+  See [Typed exceptions](#typed-exceptions) for conflicts and unconfirmed outcomes.
+- **Transaction/concurrency:** Locks the Rule by its identity, then writes. The
+  change is committed on an idle connection and stays pending in a Host
+  transaction, which the Host owns.
 - **Host responsibility:** Re-evaluate or invalidate any Host cache according
   to its own policy after changing a Rule.
 - **Runnable example:** [`management-lifecycle.php`](../../examples/management-lifecycle.php).
@@ -380,9 +475,10 @@ direct SQL.
   but still visible to management reads. Reactivation makes it eligible for
   evaluation again. Both operations are safe to repeat.
 - **Relevant typed failures:** Missing identity raises `RuleNotFoundException`;
-  invalid identity raises `InvalidEligibilityInputException`.
-- **Transaction/concurrency:** Each is a single direct mutation; the Host owns
-  any surrounding transaction.
+  invalid identity raises `InvalidEligibilityInputException`. The connection
+  and conflict failures are those of [Update a Rule effect](#update-a-rule-effect).
+- **Transaction/concurrency:** The same as
+  [Update a Rule effect](#update-a-rule-effect).
 - **Host responsibility:** Decide when an inactive record should remain for
   audit or future reuse; Eligibility does not hard-delete on deactivation.
 - **Runnable example:** [`management-lifecycle.php`](../../examples/management-lifecycle.php).
@@ -509,7 +605,7 @@ presentation text in the Host.
 
 ## Production PDO wiring
 
-The RC.3 persistence implementation is direct PDO. The recommended production
+The Eligibility persistence implementation uses direct PDO. The recommended production
 construction path accepts a Host-created PDO and uses the package factory:
 
 ```php
@@ -541,6 +637,13 @@ a Host transaction is already active on the same PDO connection, the runner
 creates an operation-local savepoint, releases it on success, and rolls back to
 it on failure. It never commits or fully rolls back the Host transaction.
 
+A `replaceDimensionRules()` call that owns its transaction runs it under READ
+COMMITTED, which avoids gap locks between replacements of unrelated Subjects.
+This applies to that transaction only. A session that uses statement-based
+binary logging and a Host transaction keep their own isolation level. The
+result is the same, but under REPEATABLE READ a concurrent change is more likely
+to end in a typed `RuleConcurrencyConflictException`.
+
 The Host must commit or roll back its outer transaction. A failed operation is
 propagated; the package does not swallow the original Throwable. The
 [`replace-dimension-rules.php`](../../examples/replace-dimension-rules.php)
@@ -560,10 +663,17 @@ Package-defined failures implement
   identity; the original driver exception is preserved where applicable.
 - `RuleConcurrencyConflictException` — a documented exact MySQL/MariaDB driver
   error number `1205` or `1213` at the package-owned PDO command/mutation
-  boundary. The original `PDOException` is preserved as `previous`. This does
+  boundary. The original failure is preserved as `previous`. When
+  `connectionDiscardRequired()` is true, send nothing else on the PDO
+  connection, not even `rollBack()`. When `transactionRolledBack()` is true, a
+  deadlock undid the whole transaction, and all of its work must be repeated.
+  Both can be true after an effect or lifecycle command. This does
   not classify arbitrary concurrency or driver failures; generic SQLSTATE
   values such as `HY000` or `40001` alone are not evidence, and the PDO
   boundary does not blanket-wrap `PDOException` or `Throwable`.
+- `RuleMutationSettlementException` — an effect or lifecycle command failed and
+  the state of its connection could not be confirmed. The original failure is
+  `previous`. Discard the PDO connection and read the stored Rule on a new one.
 - `InvalidPersistedRuleStateException` — package-owned malformed persisted
   Eligibility Rule state. It covers Rule hydration corruption (a non-array
   row shape, non-string column keys, a missing or non-string required persisted
@@ -582,7 +692,8 @@ An exact documented driver error number `1062` is classified as
 `RuleIdentityConflictException`; exact documented driver error numbers `1205`
 and `1213` are classified as `RuleConcurrencyConflictException`. Every other
 unknown or unclassified external `PDOException`, PDO/storage failure, or other
-`Throwable` propagates unchanged.
+`Throwable` propagates unchanged, except when an effect or lifecycle command
+must report `RuleMutationSettlementException`.
 Consumers may catch the package marker for a package-level boundary, or catch a
 specific exception when the application needs different recovery behavior.
 
@@ -602,7 +713,7 @@ as Integration and the Consumer Harness.
 |---|---|
 | [`basic-evaluation.php`](../../examples/basic-evaluation.php) | PDO wiring, one Rule, and one Subject decision. |
 | [`batch-evaluation.php`](../../examples/batch-evaluation.php) | Ordered `SubjectCollection` and `decideMany()`. |
-| [`management-lifecycle.php`](../../examples/management-lifecycle.php) | Create, inspect, criteria reads, active dimensions, effect, deactivate, and reactivate. |
+| [`management-lifecycle.php`](../../examples/management-lifecycle.php) | Create, inspect, criteria reads, active dimensions, the Rule lifecycle summary, effect, deactivate, reactivate, and Subject cleanup. |
 | [`replace-dimension-rules.php`](../../examples/replace-dimension-rules.php) | Atomic complete-dimension replacement and Host-owned transaction participation. |
 | [`persistence-wiring.php`](../../examples/persistence-wiring.php) | Caller-owned PDO → `PdoEligibilityRuntimeFactory` → Management / Evaluation service interfaces. |
 | [`exception-handling.php`](../../examples/exception-handling.php) | Typed package exception handling without a database. |

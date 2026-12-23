@@ -6,7 +6,7 @@ See the [README](README.md#status) for the current published release and its ver
 
 - Package: `maatify/php-eligibility`, repository
   `https://github.com/Maatify-ltd/php-eligibility`.
-- This is a standalone, framework-neutral eligibility library for PHP `8.4.27+` on PHP 8.4 or `8.5.12+` on PHP 8.5.
+- This is a standalone, framework-neutral eligibility library for PHP `^8.4`.
   Runtime contracts are the canonical source of truth:
   [`ELIGIBILITY_PACKAGE_REFERENCE.md`](ELIGIBILITY_PACKAGE_REFERENCE.md).
 - The package owns `src/` (production API) and the schema asset in `schema/`.
@@ -27,7 +27,7 @@ See the [README](README.md#status) for the current published release and its ver
 
 ## Local verification commands
 
-Prerequisites: PHP `8.4.27+` on PHP 8.4 or `8.5.12+` on PHP 8.5, Composer, Docker for the real MySQL fixture.
+Prerequisites: PHP `^8.4`, Composer, Docker for the real MySQL fixture.
 
 The repository development and verification workflow requires Composer `2.10.x`.
 This is a development-tooling policy only; it is not a package runtime or
@@ -37,10 +37,13 @@ consumer install requirement.
 composer --version | grep -Eq '^Composer version 2\.10\.'
 ```
 
-Resolve the latest-compatible dependencies before the local aggregate gate:
+Resolve the latest-compatible dependencies before the local aggregate gate.
+`tools/resolve-latest-dependencies.sh` resolves on the PHP interpreter that runs
+it, without the `config.platform.php` minimum and without changing
+`composer.json`. CI uses the same command:
 
 ```bash
-composer update --no-interaction --prefer-dist --no-progress
+tools/resolve-latest-dependencies.sh
 composer check:local                 # local gates + Unit + Golden; no dependency matrix
 composer check:local -- --with-integration   # adds fresh Integration + Harness + examples lifecycles
 composer test:integration                      # focused Integration lifecycle
@@ -55,13 +58,14 @@ Composer contract is:
 composer --version | grep -Eq '^Composer version 2\.10\.'
 composer validate --strict
 composer check:composer-policy
-composer update --no-interaction --prefer-dist --no-progress
+tools/resolve-latest-dependencies.sh
 composer check-platform-reqs
 composer dump-autoload --optimize --strict-psr
 composer audit --no-interaction --abandoned=fail
 ```
 
-The lowest-supported local sequence matching `ci-tests / lowest-deps` is:
+The lowest-supported local sequence matching `ci-tests / lowest-deps` and
+`ci-integration / lowest-integration` is:
 
 ```bash
 composer update --prefer-lowest --prefer-stable --no-interaction --prefer-dist --no-progress
@@ -69,18 +73,26 @@ composer check-platform-reqs
 composer test:unit
 composer test:golden
 composer analyse
+composer test:integration
 ```
 
 Run the lowest-supported sequence separately because it rewrites `vendor/`.
 `composer check:local` requires Composer `2.10.x` and mirrors the local static,
 policy, Unit, and Golden gates: strict Composer validation, optimized strict
 PSR-4 autoload, platform requirements, PHP syntax lint, PHPStan level max (no
-baseline or suppressions), PER-CS 3.1, whitespace, fail-closed Composer audit,
+baseline or suppressions), PHP formatting, whitespace, fail-closed Composer audit,
 workflow lint, Unit, and Golden. It does not run either dependency-resolution
 matrix. With `--with-integration` it additionally runs the real-MySQL
 Integration suite twice, the two-run Consumer Verification Harness, and the
 standalone-example smoke gate. Each invocation provisions and tears down its
 own disposable Compose state.
+
+`composer check:style` runs syntax lint and a non-mutating PHP-CS-Fixer check on
+the same package-owned PHP files. The checked-in configuration uses the
+`@PER-CS3x0` preset, and `composer format` applies it. CI uses PHP 8.4
+for the syntax compatibility check. Run the same command under PHP 8.4 to
+reproduce that minimum locally. When running the command on PHP 8.5 or later, the lint
+also rejects the PHP 8.5 pipe operator in package source.
 
 ## Test and Integration requirements
 
@@ -126,9 +138,61 @@ Report suspected vulnerabilities privately via the
 channel described in [SECURITY.md](SECURITY.md). Do not file them as public
 issues.
 
-Run `tools/check-composer-php-boundaries.sh` to check the PHP constraint using Composer.
-Run `tools/check-release-archives.sh <commit>` from a Git checkout to inspect both
-release archives for that commit. With no argument, the command uses `HEAD`.
-For pre-publication RC.3 qualification, run
-`tools/check-release-archives.sh --qualify-rc3 <commit>` to verify the release
-presentation, including the undated CHANGELOG heading.
+## Release verification
+
+Run these commands from a Git checkout. CI runs the same commands in the
+`Composer contract` job of `ci-quality`.
+
+- `tools/check-composer-php-boundaries.sh` checks the PHP constraint using
+  Composer.
+- `tools/check-release-archives.sh [commit]` builds the Git and Composer
+  archives of the commit (default `HEAD`). `tools/release-archive-inventory.php`
+  derives the expected distribution inventory from the commit with its own
+  exclusion policy, independent of `.gitattributes` and `archive.exclude`, and
+  fails closed on paths that must never be distributed, such as environment
+  files, private keys, credential files, lock files, and local configuration.
+  Each archive must contain exactly that inventory, with every file equal to
+  the commit's blob and the same executable bit. The path policy does not
+  replace semantic secret review.
+- `tools/check-release-archives.sh --rav <exact-version> <full-commit-sha>` is
+  the mechanical part of Release Artifact Verification. It adds these checks from
+  `tools/release-artifact-policy.php` to the archive check:
+  - the Composer manifest, with no committed `version` field and no
+    pre-release dependency opt-in;
+  - the README target identity and exact install command;
+  - install commands and links in the consumer documents, including commands
+    continued across lines, global options before the subcommand, and an
+    abbreviated `require`. A Composer command for the package whose
+    subcommand cannot be determined fails;
+  - the undated CHANGELOG target section; and
+  - the SECURITY release-candidate wording.
+
+  CI passes the target configured as `RAV_TARGET` in
+  `.github/workflows/ci-quality.yml` and the checked-out commit. The command
+  prints the SHA-256 of both archives and one line per `RP-` obligation: `A` is
+  the mechanical result, and `B` is the semantic part that the Lead must judge.
+  A passing command is not Release Artifact Verification. That passes only when
+  the Lead has also completed the semantic review and recorded acceptance for
+  the exact target and commit in the ordinary work record.
+- `tools/simulate-candidate-install.sh <exact-version> <full-commit-sha>`
+  installs the commit's archive as the exact target from a fresh Composer root
+  with default stability and isolated Composer home and cache. It requires
+  network access to Packagist and proves that every runtime dependency
+  resolves to a Stable release. It is not Published Artifact Verification.
+- `tools/verify-published-artifact.sh <exact-version> <qualified-commit-sha>
+  <qualified-git-archive-sha256>` is Published Artifact Verification. Run it
+  after the version is available on Packagist, with the commit and the Git
+  archive SHA-256 from the retained release qualification evidence. It installs
+  the exact version from Packagist in a fresh, isolated Composer root. It proves
+  that Composer installed `dist`, that the tag and the package references point
+  to the qualified commit, and that every installed file equals the qualified
+  archive. It fails when the dist type or URL, a reference, or the installed
+  path is missing or ambiguous. Retain its complete output with the release
+  record: it holds the installation settings, the dist and source identity,
+  the installed path, and the SHA-256 of every installed file. The temporary
+  root is deleted. It needs network access and changes nothing in the
+  repository.
+
+The RC.3 qualification and published artifact verification are recorded in
+[#42](https://github.com/Maatify-ltd/php-eligibility/pull/42) for tag
+`v1.0.0-rc.3`. This repository does not retain a historical RC.3 archive check.

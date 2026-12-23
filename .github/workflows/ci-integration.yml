@@ -2,9 +2,9 @@ name: ci-integration
 
 on:
   pull_request:
-    branches: [main, draft/rc-2]
+    branches: [main, draft/rc-2, codex/eligibility-rc4-umbrella]
   push:
-    branches: [main, draft/rc-2]
+    branches: [main, draft/rc-2, codex/eligibility-rc4-umbrella]
   workflow_dispatch:
 
 permissions:
@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.4', '8.5']
+        php: ['8.4', '8.5', '8.6']
     steps:
       - name: Checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -35,10 +35,12 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: pdo_mysql
           coverage: none
-      - name: Verify actual PHP security patch floor
-        run: php tools/check-php-floor.php
+      - name: Record and verify the actual PHP interpreter
+        run: php tools/check-php-interpreter.php
       - name: Resolve current compatible dependencies
-        run: composer update --no-interaction --prefer-dist --no-progress
+        run: tools/resolve-latest-dependencies.sh
+      - name: Verify platform requirements on the actual interpreter
+        run: composer check-platform-reqs
       - name: Unit suite
         run: composer test:unit
       - name: Golden suite
@@ -52,11 +54,33 @@ jobs:
       - name: Runnable example smoke
         run: composer test:examples
 
+  lowest-integration:
+    name: Real MySQL Integration with lowest dependencies (PHP 8.4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - name: Set up PHP
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql
+          coverage: none
+      - name: Record and verify the actual PHP interpreter
+        run: php tools/check-php-interpreter.php
+      - name: Resolve lowest supported dependencies
+        run: composer update --prefer-lowest --prefer-stable --no-interaction --prefer-dist --no-progress
+      - name: Verify platform requirements with lowest dependencies
+        run: composer check-platform-reqs
+      - name: Integration suite
+        run: composer test:integration
+
   integration-gate:
     name: Integration aggregate gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [integration]
+    needs: [integration, lowest-integration]
     if: always()
     steps:
       - name: Checkout

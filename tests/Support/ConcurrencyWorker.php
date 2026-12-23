@@ -57,8 +57,13 @@ try {
         'create' => create($repository, $arguments),
         'hold-replace' => holdReplace($pdo, $repository, $transactionRunner, $arguments),
         'replace' => replace($pdo, $repository, $transactionRunner, $arguments),
+        'replace-under' => replaceUnder($pdo, $arguments),
         'replace-lock-timeout' => replaceWithShortLockTimeout($pdo, $repository, $transactionRunner, $arguments),
         'cross-lock-deadlock' => crossLockDeadlock($pdo, $arguments),
+        'create-before-statement' => createBeforeStatement($repository, $arguments),
+        'hold-rule' => holdRule($pdo),
+        'cross-rule-deadlock' => crossRuleDeadlock($pdo),
+        'kill-waiting' => killWaiting($pdo, $arguments),
         default => throw new InvalidArgumentException('Unknown concurrency worker mode.'),
     };
 } catch (Throwable $exception) {
@@ -148,6 +153,31 @@ function replace(
     ))->replaceDimensionRules(
         replacementCommand($arguments),
     );
+    writeLine('DONE');
+}
+
+/**
+ * Replaces through the public service at the given session isolation, inside a
+ * Host transaction when the last argument is `host`.
+ *
+ * @param list<string> $arguments
+ */
+function replaceUnder(PDO $pdo, array $arguments): void
+{
+    $owner = array_pop($arguments);
+    $isolation = array_pop($arguments);
+    if (!in_array($isolation, ['REPEATABLE READ', 'READ COMMITTED'], true) || !in_array($owner, ['package', 'host'], true)) {
+        throw new InvalidArgumentException('Unknown isolation level or transaction owner.');
+    }
+
+    $pdo->exec('SET SESSION TRANSACTION ISOLATION LEVEL ' . $isolation);
+    if ($owner === 'host') {
+        $pdo->beginTransaction();
+    }
+    (new PdoEligibilityRuntimeFactory($pdo))->createManagementService()->replaceDimensionRules(replacementCommand($arguments));
+    if ($owner === 'host') {
+        $pdo->commit();
+    }
     writeLine('DONE');
 }
 
@@ -274,6 +304,105 @@ function crossLockDeadlock(PDO $pdo, array $arguments): void
 
         throw $exception;
     }
+}
+
+/**
+ * Forwards one MySQL connection and creates the `product/1` Rule immediately
+ * before the client's n-th statement text that names the Rules table. This
+ * places a concurrent create at an exact point of any command implementation.
+ *
+ * @param list<string> $arguments
+ */
+function createBeforeStatement(PdoRuleCommandRepository $repository, array $arguments): void
+{
+    $position = (int) ($arguments[1] ?? 0);
+    $listener = stream_socket_server('tcp://127.0.0.1:0');
+    $server = stream_socket_client(sprintf('tcp://%s:%s', getenv('ELIGIBILITY_TEST_DB_HOST'), getenv('ELIGIBILITY_TEST_DB_PORT')));
+    if ($listener === false || $server === false) {
+        throw new RuntimeException('The statement proxy could not open its sockets.');
+    }
+    $address = (string) stream_socket_get_name($listener, false);
+    writeLine('PORT:' . substr($address, (int) strrpos($address, ':') + 1));
+    $client = stream_socket_accept($listener, 10);
+    if ($client === false) {
+        throw new RuntimeException('The statement proxy received no connection.');
+    }
+
+    $statements = 0;
+    while (true) {
+        $read = [$client, $server];
+        $write = null;
+        $except = null;
+        if ((int) stream_select($read, $write, $except, 10) === 0) {
+            throw new RuntimeException('The statement proxy timed out.');
+        }
+        foreach ($read as $source) {
+            $bytes = fread($source, 65536);
+            if ($bytes === false || $bytes === '') {
+                return;
+            }
+            if ($source === $client && str_contains($bytes, 'maa_eligibility_rules') && ++$statements === $position) {
+                $repository->create(new CreateRuleCommand(new Subject('product', '1'), 'country', 'EG', RuleEffectEnum::ALLOW));
+            }
+            fwrite($source === $client ? $server : $client, $bytes);
+        }
+    }
+}
+
+/** Holds the row lock of the `product/1` Rule until the parent signals. */
+function holdRule(PDO $pdo): void
+{
+    $pdo->beginTransaction();
+    $pdo->exec(ruleUpdate('1'));
+    writeLine('LOCKED');
+    awaitSignal();
+    $pdo->rollBack();
+}
+
+/**
+ * Locks `product/1`, then waits for `product/2`, which the parent holds. The
+ * extra rows make this transaction the heavier one, so MySQL ends the parent's.
+ */
+function crossRuleDeadlock(PDO $pdo): void
+{
+    $pdo->beginTransaction();
+    for ($index = 0; $index < 300; $index++) {
+        $pdo->exec("INSERT INTO `maa_eligibility_subject_locks` (`subject_type`, `subject_id`) VALUES ('weight', '" . $index . "')");
+    }
+    $pdo->exec(ruleUpdate('1'));
+    writeLine('LOCKED');
+    $pdo->exec(ruleUpdate('2'));
+    $pdo->rollBack();
+}
+
+/**
+ * Locks `product/1` and kills the given connection once it waits for that lock.
+ *
+ * @param list<string> $arguments
+ */
+function killWaiting(PDO $pdo, array $arguments): void
+{
+    $connection = (int) ($arguments[1] ?? 0);
+    $pdo->beginTransaction();
+    $pdo->exec(ruleUpdate('1'));
+    writeLine('LOCKED');
+    $deadline = ConcurrencyTimeout::deadline();
+    while (!ConcurrencyTimeout::expired($deadline)) {
+        $waiting = $pdo->prepare("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = ? AND INFO LIKE '%maa_eligibility_rules%'");
+        $waiting->execute([$connection]);
+        if ((int) $waiting->fetchColumn() === 1) {
+            $pdo->exec('KILL ' . $connection);
+            break;
+        }
+        usleep(10_000);
+    }
+    $pdo->rollBack();
+}
+
+function ruleUpdate(string $subjectId): string
+{
+    return "UPDATE `maa_eligibility_rules` SET `effect` = 'deny' WHERE `subject_type` = 'product' AND `subject_id` = '" . $subjectId
+        . "' AND `dimension_key` = 'country' AND `dimension_value` = 'EG'";
 }
 
 /** @param list<string> $arguments */

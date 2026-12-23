@@ -6,10 +6,15 @@
 |---|---|
 | Decision ID | DEC-006 |
 | Title | Shared Persistence RC trial |
-| Status | ACTIVE |
+| Status | SUPERSEDED |
+| Superseded By | [DEC-008](DEC-008-stable-persistence-adoption.md) |
 | Scope / Concern | PDO transactions and pagination |
 | Decision Authority / Deciders | Project Owner via the adopted shared Persistence direction and authorization to migrate this package |
 | Canonical Contract / Current Owner | [Package Reference](../../ELIGIBILITY_PACKAGE_REFERENCE.md) |
+
+The RC trial below describes the published Eligibility RC.3 dependency.
+[DEC-008](DEC-008-stable-persistence-adoption.md) owns the checkout's Stable
+Persistence dependency.
 
 ## Context
 

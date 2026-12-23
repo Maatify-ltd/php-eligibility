@@ -4,6 +4,71 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0-rc.4]
+
+### Changed
+
+- Widen the Composer PHP constraint to `^8.4`. The RC.3 patch minimums
+  (8.4.27 and 8.5.12) and the PHP 8.6 exclusion are removed. The project that
+  installs the package chooses and updates its PHP release. CI verifies PHP
+  8.4, 8.5, and 8.6.
+- Require Stable `maatify/php-persistence ^1.2`. Consumers upgrading from RC.3
+  must remove or update an explicit root pin to Persistence `1.0.0-rc.1@RC`.
+- Shared pagination results report the enum case names `Asc` and `Desc`.
+  Alias constants, backing values, and pagination JSON remain compatible.
+  Rebuild native-serialized RC.3 page caches or migrate them under Persistence
+  RC.1 before upgrading. Directly constructed pagination DTOs now reject sort
+  identifiers with a trailing line feed. See the
+  [upgrade notes](docs/guides/USAGE_GUIDE.md#upgrading-from-eligibility-rc3).
+- **Breaking:** `updateRuleEffect()`, `deactivateRule()`, and `reactivateRule()`
+  use the shared matched mutation and accept only the connections described in
+  the [Package Reference](ELIGIBILITY_PACKAGE_REFERENCE.md#single-rule-command-connections).
+  Other connections, such as persistent ones, `PDO` subclasses, or SERIALIZABLE
+  sessions, are refused with `InvalidTransactionConfigurationException` before
+  any write. After a deadlock in one of these commands, open a new connection.
+- `RuleConcurrencyConflictException::connectionDiscardRequired()` and the new
+  `RuleMutationSettlementException` report when the PDO connection must be
+  discarded.
+- `RuleConcurrencyConflictException::transactionRolledBack()` reports that a
+  deadlock undid the whole transaction, including earlier Host work. Check
+  `connectionDiscardRequired()` first: when it is true, do not send
+  `rollBack()` on that connection.
+- `replaceDimensionRules()` runs its own transaction under READ COMMITTED,
+  except in a session with statement-based binary logging. A Host transaction
+  and the session setting keep their isolation level.
+- `replaceDimensionRules()` no longer calls `updateEffect()`, `deactivate()`, or
+  `reactivate()` on `RuleCommandRepositoryInterface`. A custom decorator of that
+  interface no longer observes replacement updates.
+- Adopt the pinned engineering standards revision. Release verification now
+  checks the archive, Composer manifest, and release presentation for an exact
+  target and commit.
+- The `LICENSE` names Maatify Ltd. as the copyright holder and licensor, and
+  its title no longer refers to RC1. The license terms are unchanged.
+- Composer metadata adds descriptive keywords and the `support.security`
+  policy link.
+
+### Fixed
+
+- `replaceDimensionRules()` works on the current committed Rules. Inside a Host
+  REPEATABLE READ transaction with an older snapshot, it could combine two
+  desired sets, skip a needed change, or report success with no stored Rule.
+  It could also combine its result with an effect or lifecycle command that
+  was running at the same time, or miss a Rule that another transaction added
+  together with a change the replacement did see.
+- An effect or lifecycle command no longer reports success without changing the
+  Rule when another connection creates the same Rule at the same moment.
+- With `PDO::ERRMODE_SILENT` or `PDO::ERRMODE_WARNING`, a statement failure
+  that PDO reports without throwing in a statement Eligibility runs directly
+  now raises a `PDOException` carrying the driver's `errorInfo` instead of
+  reporting success, an empty result, or a missing Rule. The command adapter
+  applies the documented typed-conflict mapping to these failures. Paginated
+  management reads raise the shared `PaginationExecutionException`, and a
+  failed transaction start, commit, savepoint, or savepoint release raises the
+  shared `TransactionExecutionException`. The
+  [Package Reference](ELIGIBILITY_PACKAGE_REFERENCE.md) lists the outcome per
+  component, including best-effort cleanup after an earlier failure. The
+  caller keeps control of the error mode and of any outer transaction.
+
 ## [1.0.0-rc.3] - 2026-11-15
 
 Published on [Packagist](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.3). [Published artifact verification](https://github.com/Maatify-ltd/php-eligibility/pull/42#issuecomment-6886363943).
