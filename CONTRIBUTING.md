@@ -140,8 +140,9 @@ issues.
 
 ## Release verification
 
-Run these commands from a Git checkout. CI runs the same commands in the
-`Composer contract` job of `ci-quality`.
+Run these commands from a Git checkout. The `Composer contract` job of
+`ci-quality` runs the first two on every change. The exact-target commands
+apply only while a release target is being prepared.
 
 - `tools/check-composer-php-boundaries.sh` checks the PHP constraint using
   Composer.
@@ -167,9 +168,10 @@ Run these commands from a Git checkout. CI runs the same commands in the
   - the undated CHANGELOG target section; and
   - the SECURITY release-candidate wording.
 
-  CI passes the target configured as `RAV_TARGET` in
-  `.github/workflows/ci-quality.yml` and the checked-out commit. The command
-  prints the SHA-256 of both archives and one line per `RP-` obligation: `A` is
+  No unpublished target is selected now, so CI does not run this command or
+  the install simulation. The change that prepares the next target adds both to
+  the `Composer contract` job for that target and the checked-out commit. The
+  command prints the SHA-256 of both archives and one line per `RP-` obligation: `A` is
   the mechanical result, and `B` is the semantic part that the Lead must judge.
   A passing command is not Release Artifact Verification. That passes only when
   the Lead has also completed the semantic review and recorded acceptance for
@@ -193,6 +195,10 @@ Run these commands from a Git checkout. CI runs the same commands in the
   root is deleted. It needs network access and changes nothing in the
   repository.
 
-The RC.3 qualification and published artifact verification are recorded in
+The RC.4 [qualification](https://github.com/Maatify-ltd/php-eligibility/issues/45#issuecomment-7998926658)
+and [published artifact verification](https://github.com/Maatify-ltd/php-eligibility/issues/45#issuecomment-7999013998)
+are recorded for tag `v1.0.0-rc.4` and commit
+`c37bb8b9731451c66f8cd616bc5c07e5fd6e244e`. The RC.3 records are in
 [#42](https://github.com/Maatify-ltd/php-eligibility/pull/42) for tag
-`v1.0.0-rc.3`. This repository does not retain a historical RC.3 archive check.
+`v1.0.0-rc.3`. This repository does not retain a historical archive check for
+either release.
