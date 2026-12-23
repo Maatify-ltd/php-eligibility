@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0-rc.5]
+
 ### Fixed
 
 - Evaluation, the management reads, and `replaceDimensionRules()` work on a
