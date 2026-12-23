@@ -83,12 +83,28 @@ final class ReleaseArtifactVerificationTest extends TestCase
         [$exitCode, $output] = $this->verify('--rav', $this->target, $sha);
 
         self::assertSame(0, $exitCode, $output);
-        self::assertStringContainsString(sprintf('git archive RAV PASS for target %s at %s', $this->target, $sha), $output);
-        self::assertStringContainsString(sprintf('composer archive RAV PASS for target %s at %s', $this->target, $sha), $output);
+        self::assertStringContainsString(sprintf('git archive mechanical RAV checks PASS for target %s at %s', $this->target, $sha), $output);
+        self::assertStringContainsString(sprintf('composer archive mechanical RAV checks PASS for target %s at %s', $this->target, $sha), $output);
         self::assertStringContainsString(
-            sprintf('Release Artifact Verification PASS: target %s, commit %s', $this->target, $sha),
+            sprintf('Release artifact mechanical checks PASS: target %s, commit %s', $this->target, $sha),
             $output,
         );
+        self::assertStringNotContainsString('Release Artifact Verification PASS', $output);
+        self::assertStringContainsString('Release Artifact Verification is not complete: Lead semantic review', $output);
+        self::assertSame(2, preg_match_all('/^(?:git|composer) archive SHA-256 [0-9a-f]{64}$/m', $output));
+        preg_match_all('/^(RP-[A-Z-]+) (.+)$/m', $output, $coverage);
+        self::assertSame([
+            'RP-MANIFEST' => 'A=PASS',
+            'RP-FILES' => 'A=PASS',
+            'RP-DIST' => 'A=PASS',
+            'RP-CL-STRUCT' => 'A=PASS',
+            'RP-ID-TARGET' => 'A=PASS B=LEAD-REVIEW-REQUIRED',
+            'RP-INSTALL' => 'A=PASS B=LEAD-REVIEW-REQUIRED',
+            'RP-SEC-LIFECYCLE' => 'A=PASS B=LEAD-REVIEW-REQUIRED',
+            'RP-NO-FALSE-PUB' => 'B=LEAD-REVIEW-REQUIRED',
+            'RP-TIME-SCOPE' => 'B=LEAD-REVIEW-REQUIRED',
+            'RP-CL-SEMANTIC' => 'B=LEAD-REVIEW-REQUIRED',
+        ], array_combine($coverage[1], $coverage[2]));
         $this->assertCleanedUp();
     }
 
@@ -144,7 +160,8 @@ final class ReleaseArtifactVerificationTest extends TestCase
 
         self::assertSame(1, $exitCode, $output);
         self::assertStringContainsString($violation, $output);
-        self::assertStringNotContainsString('Release Artifact Verification PASS', $output);
+        self::assertStringNotContainsString('mechanical checks PASS', $output);
+        self::assertStringNotContainsString('A=PASS', $output);
         if (str_starts_with($violation, 'prohibited distribution path:')) {
             // The inventory fails closed before any archive is built.
             self::assertStringNotContainsString('archived files equal their blobs', $output);

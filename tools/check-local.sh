@@ -10,17 +10,17 @@ set -euo pipefail
 #
 #   composer validate, Composer policy contract, release archive structure,
 #   optimized strict autoload, platform requirements, PHP syntax lint, PHPStan
-#   level max, PER-CS style, whitespace check, Composer security audit,
+#   level max, PHP formatting, whitespace check, Composer security audit,
 #   workflow lint, Unit suite, Golden suite.
 #
-# Release Artifact Verification needs an explicit target and commit; run
+# Release artifact mechanical checks need an explicit target and commit; run
 # tools/check-release-archives.sh --rav <exact-version> <full-commit-sha>.
 #
 # Before running, verify Composer 2.10.x and resolve the latest-compatible
 # development dependencies once:
 #
 #   composer --version | grep -Eq '^Composer version 2\.10\.'
-#   composer update --no-interaction --prefer-dist --no-progress
+#   tools/resolve-latest-dependencies.sh
 #
 # To also run the real-service gates locally, pass --with-integration. Each
 # command owns a fresh Compose project, dynamic loopback endpoint, readiness
@@ -58,7 +58,7 @@ require_composer_210() {
 }
 
 if [[ ! -d vendor ]]; then
-	echo "error: vendor/ is missing. Run: composer update --no-interaction --prefer-dist --no-progress" >&2
+	echo "error: vendor/ is missing. Run: tools/resolve-latest-dependencies.sh" >&2
 	exit 1
 fi
 
@@ -70,7 +70,7 @@ run_step "Git and Composer release archives" tools/check-release-archives.sh
 run_step "Optimized strict PSR-4 autoload" composer dump-autoload --optimize --strict-psr
 run_step "Platform requirements" composer check-platform-reqs
 run_step "PHPStan level max" composer analyse
-run_step "PHP syntax and PER-CS 3.1 style check" composer check:style
+run_step "PHP syntax and formatting check" composer check:style
 run_step "Whitespace check" tools/check-whitespace.sh
 run_step "Composer security audit" composer audit --no-interaction --abandoned=fail
 run_step "Workflow lint" tools/lint-workflows.sh

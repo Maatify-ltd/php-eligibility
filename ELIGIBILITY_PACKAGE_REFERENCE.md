@@ -922,7 +922,12 @@ without throwing, the outcome depends on which component runs the statement:
   carrying the driver's `errorInfo`. They cover Rule reads by identity, the
   Rule lifecycle summary, Evaluation reads, and the command adapter's
   mutations and Subject coordination locks. The command adapter applies the
-  same documented typed-conflict mapping.
+  same documented typed-conflict mapping. Eligibility creates this
+  `PDOException` and copies the PDO handle's `errorInfo()`, with the SQLSTATE
+  at index 0 and the driver code and message at indexes 1 and 2 when the
+  driver reports them. Its `getCode()` is `0`; read the SQLSTATE from
+  `errorInfo[0]`. A `PDOException` that PDO throws keeps its own identity and
+  code.
 - The two paginated management reads, `inspectRules()` and
   `inspectActiveDimensionKeys()`, run their statements in the shared
   `PdoPaginator`. A reported failure there propagates unchanged as
@@ -1291,6 +1296,11 @@ The Host owns:
 
 The `1.0.0-rc.4` target requires `maatify/php-persistence ^1.0` under
 [DEC-008](docs/decisions/DEC-008-stable-persistence-adoption.md).
+[DEC-002](docs/decisions/DEC-002-rc2-management-operational-read-contract.md)
+still governs the Management/Host boundary and the paginated read and
+summary semantics. Its references to `maatify/persistence ^1.4` and
+`PageResult` record the RC2 context; the shared dependency and the
+`PageResultDTO` type are governed by DEC-008 and this section.
 `SavepointTransactionRunnerInterface` and `PdoSavepointTransactionRunner` remain
 the shared transaction boundary for replacement and cleanup. Eligibility owns
 mutation orchestration and Subject coordination locks.
@@ -1371,7 +1381,7 @@ construction path is part of the `1.0.0-rc.4` target's contract.
 - `SubjectDecisionDTO` associates one `Subject` with one `EligibilityDecision`. `SubjectDecisionCollectionDTO` rejects duplicate Subject identities, accepts an empty result, and preserves the supplied result order.
 - `EligibilityEvaluationServiceInterface` exposes `decide(Subject $subject, Context $context): EligibilityDecision` and `decideMany(SubjectCollection $subjects, Context $context): SubjectDecisionCollectionDTO`. It is implemented by the concrete `EligibilityEvaluationService` documented under the current runtime services below.
 - `EligibilityManagementServiceInterface` exposes typed Rule creation, identity inspection, paginated Rule inspection, paginated active-dimension inspection, a lifecycle count summary, effect/lifecycle mutations, replacement intent, and Subject cleanup. Its state-setting methods return `void` except `createRule(...): Rule`; `inspectRule(...): Rule` has a typed Rule-not-found contract; `inspectRules(RuleCriteria, PageRequest): PageResultDTO<Rule>` and `inspectActiveDimensionKeys(ActiveDimensionKeysCriteria, PageRequest): PageResultDTO<ActiveDimensionKeyDTO>` delegate pagination mechanics to `maatify/php-persistence`; `inspectRuleLifecycleSummary(RuleLifecycleSummaryCriteria): RuleLifecycleSummaryDTO` returns the aggregate lifecycle count.
-- `RuleCommandRepositoryInterface` is the replaceable command/mutation persistence contract. It exposes only canonical Rule creation, effect/lifecycle mutations, and Subject cleanup.
+- `RuleCommandRepositoryInterface` is the replaceable command/mutation persistence contract. It exposes only canonical Rule creation, effect/lifecycle mutations, and Subject cleanup. `create(CreateRuleCommand): Rule` returns the created typed `Rule`, which carries the complete natural identity, because a Rule has no public integer identifier.
 - `RuleManagementQueryInterface` is the replaceable management-query persistence contract. It exposes natural-identity lookup, paginated management reads (`findByCriteria(RuleCriteria, PageRequest): PageResultDTO<Rule>`), paginated active-dimension lookup (`findActiveDimensionKeys(ActiveDimensionKeysCriteria, PageRequest): PageResultDTO<ActiveDimensionKeyDTO>`), and the lifecycle summary aggregate (`summarizeLifecycle(RuleLifecycleSummaryCriteria): RuleLifecycleSummaryDTO`), including inactive Rules where criteria allow them.
 - `ActiveRuleReaderInterface` is the replaceable evaluation-read persistence contract. It exposes only bounded bulk loading of active Rules for a supplied `SubjectCollection`.
 - `RuleMutationSupportInterface` is a package-internal Eligibility-specific persistence contract. It owns only the coordination lock, complete Subject + dimension mutation read, and coordination cleanup required by atomic replacement and cleanup; it is not a Management Query or Evaluation Read contract.

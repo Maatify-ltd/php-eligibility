@@ -3,8 +3,14 @@
     "description": "Framework-neutral eligibility rules and typed decisions for Maatify applications.",
     "keywords": [
         "eligibility",
-        "maatify",
-        "php"
+        "eligibility-rules",
+        "pdo",
+        "mysql",
+        "rule-evaluation",
+        "rule-management",
+        "business-rules",
+        "php",
+        "maatify"
     ],
     "homepage": "https://github.com/Maatify-ltd/php-eligibility",
     "type": "library",
@@ -18,7 +24,8 @@
     ],
     "support": {
         "issues": "https://github.com/Maatify-ltd/php-eligibility/issues",
-        "source": "https://github.com/Maatify-ltd/php-eligibility"
+        "source": "https://github.com/Maatify-ltd/php-eligibility",
+        "security": "https://github.com/Maatify-ltd/php-eligibility/security/policy"
     },
     "autoload": {
         "psr-4": {

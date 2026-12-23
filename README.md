@@ -9,7 +9,7 @@
 </picture>
 
 **Package status:**<br>
-[![Release state](https://img.shields.io/badge/Status-RC%20Preparation-orange)](#status)
+[![Release state](https://img.shields.io/badge/Status-Release%20Candidate-orange)](#status)
 [![Version](https://img.shields.io/badge/Target-1.0.0--rc.4-orange)](#status)
 [![PHP](https://img.shields.io/badge/PHP-8.4.27%2B%20%2F%208.5.12%2B-8892BF)](composer.json)
 [![License](https://img.shields.io/badge/License-proprietary-lightgrey)](LICENSE)
@@ -331,7 +331,7 @@ composer --version | grep -Eq '^Composer version 2\.10\.'
 Resolve the latest-compatible dependencies and run the local aggregate gate:
 
 ```bash
-composer update --no-interaction --prefer-dist --no-progress
+tools/resolve-latest-dependencies.sh
 tools/check-local.sh                     # Docker-free local gates, Unit, and Golden
 tools/check-local.sh --with-integration  # adds fresh Integration, Harness, and examples lifecycles
 composer test:integration                # focused fresh real-MySQL Integration lifecycle
@@ -350,7 +350,7 @@ latest-compatible and lowest-supported dependency runs.
 
 ## License
 
-Use requires a separate written license from Maatify. See [LICENSE](LICENSE).
+Use requires a separate written license from Maatify Ltd. See [LICENSE](LICENSE).
 
 ## Author
 

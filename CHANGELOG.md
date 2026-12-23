@@ -19,6 +19,10 @@ All notable changes to this project will be documented in this file.
 - Adopt the pinned engineering standards revision. Release verification now
   checks the archive, Composer manifest, and release presentation for an exact
   target and commit.
+- The `LICENSE` names Maatify Ltd. as the copyright holder and licensor, and
+  its title no longer refers to RC1. The license terms are unchanged.
+- Composer metadata adds descriptive keywords and the `support.security`
+  policy link.
 
 ### Fixed
 

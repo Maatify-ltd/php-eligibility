@@ -10,7 +10,7 @@ use function Maatify\Eligibility\Tools\packagePhpSourceRoots;
 
 require_once __DIR__ . '/tools/php-source-directories.php';
 
-// Normative baseline: PHP-FIG PER Coding Style 3.1.
+// Formatting baseline: the ready-made, non-risky `@PER-CS3x0` preset.
 // Use the same discovered files as the standalone syntax lint.
 $finder = Finder::create()->append(packagePhpSourceFiles(packagePhpSourceRoots(__DIR__)));
 
