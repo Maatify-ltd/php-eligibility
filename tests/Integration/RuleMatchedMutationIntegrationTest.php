@@ -174,6 +174,28 @@ final class RuleMatchedMutationIntegrationTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('columnCases')]
+    public function theColumnCaseOfTheConnectionDoesNotAffectACommand(int $case): void
+    {
+        $identity = $this->createRule('1');
+        $this->pdo->setAttribute(PDO::ATTR_CASE, $case);
+        $management = (new PdoEligibilityRuntimeFactory($this->pdo))->createManagementService();
+
+        $management->updateRuleEffect(new UpdateRuleEffectCommand($identity, RuleEffectEnum::DENY));
+        $management->deactivateRule(new DeactivateRuleCommand($identity));
+        self::assertSame(['effect' => 'deny', 'lifecycle' => 'inactive'], $this->stored($identity));
+        $management->reactivateRule(new ReactivateRuleCommand($identity));
+        self::assertSame(['effect' => 'deny', 'lifecycle' => 'active'], $this->stored($identity));
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function columnCases(): iterable
+    {
+        yield 'upper' => [PDO::CASE_UPPER];
+        yield 'lower' => [PDO::CASE_LOWER];
+    }
+
+    #[Test]
     public function aHostTransactionOwnsTheOutcomeOfACommand(): void
     {
         $identity = $this->createRule('1');

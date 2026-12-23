@@ -945,8 +945,12 @@ without throwing, the outcome depends on which component runs the statement:
   reported failure of `beginTransaction()`, `SAVEPOINT`, `commit()`, or
   `RELEASE SAVEPOINT` raises
   `Maatify\PhpPersistence\Transaction\Exception\TransactionExecutionException`.
-  A failed start runs no Eligibility statement, and a failed commit or
-  release is not reported as success. After the operation has already
+  A failed start runs no Eligibility workload or write, and a failed commit or
+  release is not reported as success. Without a Host transaction,
+  `replaceDimensionRules()` can send its preflight before the start: it reads
+  the binary logging format and requests READ COMMITTED for the next
+  transaction. After a failed start, that request can still apply to the next
+  transaction on the connection. After the operation has already
   failed, the rollback, `ROLLBACK TO SAVEPOINT`, and `RELEASE SAVEPOINT`
   cleanup is best effort. A cleanup failure is not reported, the original
   failure propagates unchanged, and the package does not claim that the work
@@ -1336,8 +1340,22 @@ These three commands require:
   setting. The schema asset holds several statements, so the Host applies it on
   a separate setup connection.
 
-Strict SQL mode is not required. Except for the multi-statement setting, an
-unmet condition raises the shared
+The Host also guarantees the following conditions. Neither Eligibility nor the
+shared API verifies them, so a violation is not necessarily refused:
+
+- only one operation uses the connection at a time, and the Host has authority
+  over an active transaction; and
+- `maa_eligibility_rules` is the permanent InnoDB table from the
+  [schema asset](schema/eligibility_rules.sql), with its columns and natural
+  unique key unchanged. No temporary table shadows it, and no trigger or
+  cascade changes the Rule identity or the written values.
+
+They come from the published
+[Persistence v1.2.0 contract](https://github.com/Maatify-ltd/php-persistence/blob/v1.2.0/PHP_PERSISTENCE_PACKAGE_REFERENCE.md#safe-matched-mutation-by-complete-unique-identity)
+for a matched mutation by complete identity.
+
+Strict SQL mode is not required. Except for the multi-statement setting and the
+conditions that the Host guarantees, an unmet condition raises the shared
 `Maatify\PhpPersistence\Transaction\Exception\InvalidTransactionConfigurationException`
 before any write. On an idle connection, a successful command is committed. In
 a Host transaction, it stays pending until the Host commits.
@@ -1349,7 +1367,7 @@ checks `connectionDiscardRequired()` and `RuleMutationSettlementException`
 before it sends another statement.
 
 `createRule()`, `replaceDimensionRules()`, `cleanupSubject()`, and all reads do
-not have these conditions. Prefer `replaceDimensionRules()` for many changes in
+not have the connection conditions in the first list. Prefer `replaceDimensionRules()` for many changes in
 one dimension, because every single-Rule command sends additional session
 checks.
 
@@ -1450,7 +1468,7 @@ construction path is part of the `1.0.0-rc.4` target's contract.
 
 - `RuleNotFoundException` extends the shared `ResourceNotFoundMaatifyException` hierarchy and identifies the requested `RuleIdentity`.
 - `RuleIdentityConflictException` extends the shared `GenericConflictMaatifyException` hierarchy and identifies a conflicting natural identity.
-- `RuleConcurrencyConflictException` extends the shared `GenericConflictMaatifyException` hierarchy for an unresolved Rule uniqueness/concurrency condition. `connectionDiscardRequired(): bool` is `true` when the caller must stop using the PDO connection, which happens after a deadlock in a single-Rule command. `transactionRolledBack(): bool` is `true` after any deadlock (`1213`): the database rolled back the whole transaction, including earlier Host work, so the Host repeats all work of that transaction, not only the failed command. Both can be `true`, and `connectionDiscardRequired()` is checked first: when it is `true`, the Host sends nothing else on that connection, not even `rollBack()`, and repeats the work on a new one. When it is `false`, the connection stays usable; if PDO still reports the transaction as active, the Host calls `rollBack()` before any other statement. `transactionRolledBack()` returning `false` does not prove that a Host transaction is intact.
+- `RuleConcurrencyConflictException` extends the shared `GenericConflictMaatifyException` hierarchy for an unresolved Rule uniqueness/concurrency condition. `connectionDiscardRequired(): bool` is `true` when the caller must stop using the PDO connection, which happens after a deadlock in a single-Rule command. `transactionRolledBack(): bool` is `true` after any deadlock (`1213`): the database rolled back the whole transaction, including earlier Host work, so the Host repeats all work of that transaction, not only the failed command. Both can be `true`, and `connectionDiscardRequired()` is checked first: when it is `true`, the Host sends nothing else on that connection, not even `rollBack()`, and repeats the work on a new one. When it is `false`, this failure did not prove that the connection must be discarded; it does not prove that the connection is usable, because cleanup after a failed replacement or Subject cleanup is best effort and its own failure is not reported. If PDO still reports a transaction as active, the Host calls `rollBack()` before any other statement, and it discards the connection when that call fails. `transactionRolledBack()` returning `false` does not prove that a Host transaction is intact.
 - `RuleMutationSettlementException` extends the shared `SystemMaatifyException` hierarchy (`ErrorCodeEnum::MAATIFY_ERROR`). A single-Rule command failed and the state of its connection could not be confirmed, for example after a lost connection. The original failure is always `previous`. The caller must discard the PDO connection and read the stored Rule on a new one before it decides to retry.
 - `InvalidPersistedRuleStateException` extends the shared `SystemMaatifyException` hierarchy (System category, HTTP 500, unsafe, `ErrorCodeEnum::MAATIFY_ERROR`). It signals package-owned malformed persisted Rule state: Rule hydration corruption such as a non-array row shape, non-string column keys, a missing or non-string required persisted column, an invalid persisted canonical Subject/dimension component, or a persisted `effect`/`lifecycle` value not represented by `RuleEffectEnum`/`RuleLifecycleEnum`; and lifecycle-summary persisted inconsistency where an independent total differs from active plus inactive because a persisted lifecycle value is unrecognized. It preserves the original `InvalidEligibilityInputException` or `ValueError` as `previous` where the conversion is caused by one of those.
 
