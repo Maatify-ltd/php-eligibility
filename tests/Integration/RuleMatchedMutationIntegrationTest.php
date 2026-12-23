@@ -104,10 +104,10 @@ final class RuleMatchedMutationIntegrationTest extends TestCase
                 'inactive',
             ],
         ];
-        foreach ($commands as $name => $command) {
+        foreach ($commands as $name => [$command, $column, $expected]) {
             foreach ([1, 2] as $position) {
-                yield "$name, autocommit, before statement $position" => [...$command, $position, false];
-                yield "$name, Host transaction, before statement $position" => [...$command, $position, true];
+                yield "$name, autocommit, before statement $position" => [$command, $column, $expected, $position, false];
+                yield "$name, Host transaction, before statement $position" => [$command, $column, $expected, $position, true];
             }
         }
     }
