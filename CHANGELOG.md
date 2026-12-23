@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Widen the Composer PHP constraint to `^8.4`. The RC.3 patch minimums
+  (8.4.27 and 8.5.12) and the PHP 8.6 exclusion are removed. The project that
+  installs the package chooses and updates its PHP release. CI verifies PHP
+  8.4, 8.5, and 8.6.
 - Require Stable `maatify/php-persistence ^1.2`. Consumers upgrading from RC.3
   must remove or update an explicit root pin to Persistence `1.0.0-rc.1@RC`.
 - Shared pagination results report the enum case names `Asc` and `Desc`.

@@ -6,7 +6,7 @@ See the [README](README.md#status) for the current published release and its ver
 
 - Package: `maatify/php-eligibility`, repository
   `https://github.com/Maatify-ltd/php-eligibility`.
-- This is a standalone, framework-neutral eligibility library for PHP `8.4.27+` on PHP 8.4 or `8.5.12+` on PHP 8.5.
+- This is a standalone, framework-neutral eligibility library for PHP `^8.4`.
   Runtime contracts are the canonical source of truth:
   [`ELIGIBILITY_PACKAGE_REFERENCE.md`](ELIGIBILITY_PACKAGE_REFERENCE.md).
 - The package owns `src/` (production API) and the schema asset in `schema/`.
@@ -27,7 +27,7 @@ See the [README](README.md#status) for the current published release and its ver
 
 ## Local verification commands
 
-Prerequisites: PHP `8.4.27+` on PHP 8.4 or `8.5.12+` on PHP 8.5, Composer, Docker for the real MySQL fixture.
+Prerequisites: PHP `^8.4`, Composer, Docker for the real MySQL fixture.
 
 The repository development and verification workflow requires Composer `2.10.x`.
 This is a development-tooling policy only; it is not a package runtime or
@@ -89,7 +89,7 @@ own disposable Compose state.
 the same package-owned PHP files. The checked-in configuration uses the
 `@PER-CS3x0` preset, and `composer format` applies it. CI uses PHP 8.4
 for the syntax compatibility check. Run the same command under PHP 8.4 to
-reproduce that floor locally. When running the command on PHP 8.5, the lint
+reproduce that minimum locally. When running the command on PHP 8.5 or later, the lint
 also rejects the PHP 8.5 pipe operator in package source.
 
 ## Test and Integration requirements

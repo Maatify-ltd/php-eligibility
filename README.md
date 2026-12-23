@@ -11,7 +11,7 @@
 **Package status:**<br>
 [![Release state](https://img.shields.io/badge/Status-Release%20Candidate-orange)](#status)
 [![Version](https://img.shields.io/badge/Target-1.0.0--rc.4-orange)](#status)
-[![PHP](https://img.shields.io/badge/PHP-8.4.27%2B%20%2F%208.5.12%2B-8892BF)](composer.json)
+[![PHP](https://img.shields.io/badge/PHP-%5E8.4-8892BF)](composer.json)
 [![License](https://img.shields.io/badge/License-proprietary-lightgrey)](LICENSE)
 [![PHPStan](https://img.shields.io/badge/PHPStan-level%20max-success)](https://github.com/Maatify-ltd/php-eligibility/actions/workflows/ci-quality.yml)
 
@@ -95,8 +95,8 @@ for the dependency versions of published releases.
 
 | Requirement | Constraint |
 |---|---|
-| PHP (Composer range) | `>=8.4.27 <8.5.0 \|\| >=8.5.12 <8.6.0` |
-| PHP (verified minors) | PHP 8.4 and PHP 8.5, each on a Stable patch at or above its floor in CI |
+| PHP (Composer range) | `^8.4` |
+| PHP (verified minors) | PHP 8.4, 8.5, and 8.6, each on a Stable release in CI |
 | PHP extensions | `ext-pdo`, `ext-pdo_mysql`, `ext-pcre` |
 | Runtime packages | `maatify/exceptions` (`^1.0`), `maatify/php-persistence` (`^1.2`) |
 | Database | MySQL-compatible database-server semantics through direct PDO (capability-based; no minimum product version is declared — see [Persistence and Schema](#persistence-and-schema)) |
@@ -322,7 +322,7 @@ Eligibility-owned.
 
 ## Development and Testing
 
-Prerequisites: PHP `8.4.27+` on PHP 8.4 or `8.5.12+` on PHP 8.5, Composer, Docker (for the real MySQL fixture).
+Prerequisites: PHP `^8.4`, Composer, Docker (for the real MySQL fixture).
 
 The repository development and verification workflow requires Composer `2.10.x`;
 this is a tooling policy only and is not a runtime or consumer install
@@ -344,13 +344,14 @@ composer test:examples                     # focused fresh standalone-example sm
 ```
 
 The maintained verification commands require Composer `2.10.x`, a working
-Docker daemon with `docker compose`, PHP `8.4.27+` on PHP 8.4 or `8.5.12+` on PHP 8.5, and `pdo_mysql`. Each real
+Docker daemon with `docker compose`, PHP `^8.4`, and `pdo_mysql`. Each real
 service command provisions and tears down its own disposable Compose project
 with a dynamic loopback-only MySQL port; manual service startup is not needed.
 
-CI checks the actual PHP patch floor with `php tools/check-php-floor.php`
-on PHP 8.4 and 8.5. The [contributing guide](CONTRIBUTING.md) documents the
-latest-compatible and lowest-supported dependency runs.
+CI records the actual Stable PHP release with `php
+tools/check-php-interpreter.php` on PHP 8.4, 8.5, and 8.6. The [contributing
+guide](CONTRIBUTING.md) documents the latest-compatible and lowest-supported
+dependency runs.
 
 ## License
 

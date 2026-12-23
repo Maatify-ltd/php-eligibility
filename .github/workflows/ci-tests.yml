@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.4', '8.5']
+        php: ['8.4', '8.5', '8.6']
     steps:
       - name: Checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -34,8 +34,8 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           coverage: none
-      - name: Verify actual PHP security patch floor
-        run: php tools/check-php-floor.php
+      - name: Record and verify the actual PHP interpreter
+        run: php tools/check-php-interpreter.php
       - name: Resolve current compatible dependencies
         run: tools/resolve-latest-dependencies.sh
       - name: Verify platform requirements on the actual interpreter
@@ -57,8 +57,8 @@ jobs:
         with:
           php-version: '8.4'
           coverage: none
-      - name: Verify actual PHP security patch floor
-        run: php tools/check-php-floor.php
+      - name: Record and verify the actual PHP interpreter
+        run: php tools/check-php-interpreter.php
       - name: Resolve lowest supported dependencies
         run: composer update --prefer-lowest --prefer-stable --no-interaction --prefer-dist --no-progress
       - name: Verify platform requirements with lowest dependencies

@@ -8,7 +8,7 @@ export COMPOSER_HOME="$scratch/home"
 export COMPOSER_CACHE_DIR="$scratch/cache"
 unset COMPOSER COMPOSER_IGNORE_PLATFORM_REQ COMPOSER_IGNORE_PLATFORM_REQS
 
-for test_case in 8.4.26:reject 8.4.27:accept 8.5.0:reject 8.5.11:reject 8.5.12:accept 8.6.0:reject; do
+for test_case in 8.3.99:reject 8.4.0:accept 8.5.0:accept 8.6.0:accept 9.0.0:reject; do
     version="${test_case%:*}"
     expected="${test_case#*:}"
     php -r '
