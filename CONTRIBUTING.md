@@ -75,25 +75,16 @@ Run the lowest-supported sequence separately because it rewrites `vendor/`.
 `composer check:local` requires Composer `2.10.x` and mirrors the local static,
 policy, Unit, and Golden gates: strict Composer validation, optimized strict
 PSR-4 autoload, platform requirements, PHP syntax lint, PHPStan level max (no
-baseline or suppressions), PER-CS 3.1, whitespace, fail-closed Composer audit,
+baseline or suppressions), PHP formatting, whitespace, fail-closed Composer audit,
 workflow lint, Unit, and Golden. It does not run either dependency-resolution
 matrix. With `--with-integration` it additionally runs the real-MySQL
 Integration suite twice, the two-run Consumer Verification Harness, and the
 standalone-example smoke gate. Each invocation provisions and tears down its
 own disposable Compose state.
 
-`composer check:style` runs syntax lint, the PER Coding Style 3.1 supplement
-(`tools/php-style-supplement.php`), and the checked-in PHP-CS-Fixer rules on the
-same package-owned PHP files. The fixer's newest preset is `@PER-CS3x0`; the
-supplement verifies the PER Coding Style 3.1 obligations that preset does not:
-`clone()` parentheses, switch case structure and termination in brace and
-`endswitch` syntax, empty-body closures that can become arrow functions,
-attribute placement on structures and anonymous classes, `protected` members
-of enums, and multi-line array brackets placed apart from their owner. The
-fixer's `no_break_comment` rule is disabled because it accepts only the text
-"no break"; the supplement accepts any comment containing "no break" or
-"fall through" (with a space, hyphen, or nothing between the words) and
-requires a termination statement otherwise. CI uses PHP 8.4
+`composer check:style` runs syntax lint and a non-mutating PHP-CS-Fixer check on
+the same package-owned PHP files. The checked-in configuration uses the
+`@PER-CS3x0` preset, and `composer format` applies it. CI uses PHP 8.4
 for the syntax compatibility check. Run the same command under PHP 8.4 to
 reproduce that floor locally. When running the command on PHP 8.5, the lint
 also rejects the PHP 8.5 pipe operator in package source.

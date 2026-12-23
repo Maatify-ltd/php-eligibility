@@ -91,7 +91,7 @@ jobs:
         run: composer analyse
 
   style:
-    name: PER-CS 3.1 style
+    name: PHP formatting
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -106,7 +106,7 @@ jobs:
         run: php tools/check-php-floor.php
       - name: Resolve current compatible dependencies
         run: composer update --no-interaction --prefer-dist --no-progress
-      - name: Check PER-CS 3.1 style
+      - name: Check PHP syntax and formatting
         run: composer check:style
 
   whitespace:
