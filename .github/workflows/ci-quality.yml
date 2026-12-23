@@ -50,18 +50,14 @@ jobs:
         run: tools/check-composer-php-boundaries.sh
       - name: Verify Git and Composer release archives
         run: tools/check-release-archives.sh
-      - name: Release Artifact Verification for the exact target
+      - name: Release artifact mechanical checks for the exact target
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           tools/check-release-archives.sh --rav "$RAV_TARGET" "$GITHUB_SHA"
       - name: Simulate exact-target install with default stability
         run: tools/simulate-candidate-install.sh "$RAV_TARGET" "$GITHUB_SHA"
       - name: Resolve current compatible dependencies
-        run: |
-          env -u COMPOSER_NO_AUDIT composer update \
-            --no-interaction \
-            --prefer-dist \
-            --no-progress
+        run: tools/resolve-latest-dependencies.sh
       - name: Verify platform requirements
         run: composer check-platform-reqs
       - name: Validate optimized strict PSR-4 autoload
@@ -84,7 +80,7 @@ jobs:
       - name: Verify actual PHP security patch floor
         run: php tools/check-php-floor.php
       - name: Resolve current compatible dependencies
-        run: composer update --no-interaction --prefer-dist --no-progress
+        run: tools/resolve-latest-dependencies.sh
       - name: PHP syntax lint
         run: php tools/php-lint.php
       - name: PHPStan level max
@@ -105,7 +101,7 @@ jobs:
       - name: Verify actual PHP security patch floor
         run: php tools/check-php-floor.php
       - name: Resolve current compatible dependencies
-        run: composer update --no-interaction --prefer-dist --no-progress
+        run: tools/resolve-latest-dependencies.sh
       - name: Check PHP syntax and formatting
         run: composer check:style
 

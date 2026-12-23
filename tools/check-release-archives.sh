@@ -8,8 +8,8 @@ set -euo pipefail
 #       (default HEAD).
 #
 #   tools/check-release-archives.sh --rav <exact-version> <full-commit-sha>
-#       Release Artifact Verification (RAV) of that exact commit for that exact
-#       SemVer target. Adds the Composer manifest and release-facing presentation
+#       Mechanical part of Release Artifact Verification (RAV) of that exact
+#       commit for that exact SemVer target. Adds the Composer manifest and release-facing presentation
 #       checks in tools/release-artifact-policy.php to the structural check.
 #
 # Both modes derive the expected distribution inventory from the commit with
@@ -136,10 +136,26 @@ for producer in git composer; do
             COMPOSER_ROOT_VERSION="$target" composer validate --strict --no-check-publish --no-check-lock \
                 --no-interaction --working-dir="$archive_root" >&2
         fi
-        printf '%s archive RAV PASS for target %s at %s\n' "$producer" "$target" "$candidate"
+        printf '%s archive mechanical RAV checks PASS for target %s at %s\n' "$producer" "$target" "$candidate"
     fi
 done
 
 if [[ -n "$target" ]]; then
-    printf 'Release Artifact Verification PASS: target %s, commit %s\n' "$target" "$candidate"
+    for producer in git composer; do
+        printf '%s archive SHA-256 %s\n' "$producer" "$(php -r 'echo hash_file("sha256", $argv[1]);' "$scratch/$producer.tar")"
+    done
+    # Reached only when every mechanical check above passed. The obligations and
+    # their A (mechanical) and B (semantic) components are owned by
+    # std-library-presentation section 20.2 and std-ci-workflow section 2.5.1.
+    for obligation in RP-MANIFEST RP-FILES RP-DIST RP-CL-STRUCT; do
+        printf '%s A=PASS\n' "$obligation"
+    done
+    for obligation in RP-ID-TARGET RP-INSTALL RP-SEC-LIFECYCLE; do
+        printf '%s A=PASS B=LEAD-REVIEW-REQUIRED\n' "$obligation"
+    done
+    for obligation in RP-NO-FALSE-PUB RP-TIME-SCOPE RP-CL-SEMANTIC; do
+        printf '%s B=LEAD-REVIEW-REQUIRED\n' "$obligation"
+    done
+    printf 'Release artifact mechanical checks PASS: target %s, commit %s\n' "$target" "$candidate"
+    printf 'Release Artifact Verification is not complete: Lead semantic review and recorded acceptance are required.\n'
 fi

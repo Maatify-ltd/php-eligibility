@@ -331,7 +331,7 @@ composer --version | grep -Eq '^Composer version 2\.10\.'
 Resolve the latest-compatible dependencies and run the local aggregate gate:
 
 ```bash
-composer update --no-interaction --prefer-dist --no-progress
+tools/resolve-latest-dependencies.sh
 tools/check-local.sh                     # Docker-free local gates, Unit, and Golden
 tools/check-local.sh --with-integration  # adds fresh Integration, Harness, and examples lifecycles
 composer test:integration                # focused fresh real-MySQL Integration lifecycle

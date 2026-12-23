@@ -37,10 +37,13 @@ consumer install requirement.
 composer --version | grep -Eq '^Composer version 2\.10\.'
 ```
 
-Resolve the latest-compatible dependencies before the local aggregate gate:
+Resolve the latest-compatible dependencies before the local aggregate gate.
+`tools/resolve-latest-dependencies.sh` resolves on the PHP interpreter that runs
+it, without the `config.platform.php` minimum and without changing
+`composer.json`. CI uses the same command:
 
 ```bash
-composer update --no-interaction --prefer-dist --no-progress
+tools/resolve-latest-dependencies.sh
 composer check:local                 # local gates + Unit + Golden; no dependency matrix
 composer check:local -- --with-integration   # adds fresh Integration + Harness + examples lifecycles
 composer test:integration                      # focused Integration lifecycle
@@ -55,7 +58,7 @@ Composer contract is:
 composer --version | grep -Eq '^Composer version 2\.10\.'
 composer validate --strict
 composer check:composer-policy
-composer update --no-interaction --prefer-dist --no-progress
+tools/resolve-latest-dependencies.sh
 composer check-platform-reqs
 composer dump-autoload --optimize --strict-psr
 composer audit --no-interaction --abandoned=fail
@@ -150,7 +153,7 @@ Run these commands from a Git checkout. CI runs the same commands in the
   the commit's blob and the same executable bit. The path policy does not
   replace semantic secret review.
 - `tools/check-release-archives.sh --rav <exact-version> <full-commit-sha>` is
-  Release Artifact Verification. It adds these checks from
+  the mechanical part of Release Artifact Verification. It adds these checks from
   `tools/release-artifact-policy.php` to the archive check:
   - the Composer manifest, with no committed `version` field and no
     pre-release dependency opt-in;
@@ -163,9 +166,12 @@ Run these commands from a Git checkout. CI runs the same commands in the
   - the SECURITY release-candidate wording.
 
   CI passes the target configured as `RAV_TARGET` in
-  `.github/workflows/ci-quality.yml` and the checked-out commit. Claims whose
-  truth depends on context still need the semantic review recorded with the
-  qualification evidence.
+  `.github/workflows/ci-quality.yml` and the checked-out commit. The command
+  prints the SHA-256 of both archives and one line per `RP-` obligation: `A` is
+  the mechanical result, and `B` is the semantic part that the Lead must judge.
+  A passing command is not Release Artifact Verification. That passes only when
+  the Lead has also completed the semantic review and recorded acceptance for
+  the exact target and commit in the ordinary work record.
 - `tools/simulate-candidate-install.sh <exact-version> <full-commit-sha>`
   installs the commit's archive as the exact target from a fresh Composer root
   with default stability and isolated Composer home and cache. It requires
