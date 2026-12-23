@@ -33,6 +33,8 @@ use Maatify\Eligibility\ValueObject\SubjectCollection;
 use Maatify\Exceptions\Exception\MaatifyException;
 use Maatify\PhpPersistence\Pagination\Criteria\PageRequest;
 use Maatify\PhpPersistence\Pagination\Exception\PaginationExecutionException;
+use Maatify\PhpPersistence\Transaction\Enum\MatchedMutationFailureStageEnum;
+use Maatify\PhpPersistence\Transaction\Exception\MatchedMutationExecutionException;
 use Maatify\PhpPersistence\Transaction\Repository\PdoSavepointTransactionRunner;
 use PDO;
 use PDOException;
@@ -55,7 +57,7 @@ final class PdoRuleRepositoryIntegrationTest extends TestCase
     protected function setUp(): void
     {
         $this->pdo = IntegrationDatabase::connect();
-        IntegrationDatabase::applySchema($this->pdo);
+        IntegrationDatabase::applySchema();
         IntegrationDatabase::clearRules($this->pdo);
         $this->repository = new PdoRuleCommandRepository($this->pdo);
         $this->managementQuery = new PdoRuleManagementQuery($this->pdo);
@@ -182,10 +184,10 @@ final class PdoRuleRepositoryIntegrationTest extends TestCase
             )));
             $this->repository->updateEffect(new UpdateRuleEffectCommand($identity, RuleEffectEnum::DENY));
             self::fail('A storage-rejected update must not report a match or a missing Rule.');
-        } catch (PDOException $exception) {
-            $driverMessage = $exception->errorInfo[2] ?? null;
-            self::assertIsString($driverMessage);
-            self::assertStringContainsString('eligibility_test_reject_update', $driverMessage);
+        } catch (MatchedMutationExecutionException $exception) {
+            // The shared matched mutation reports the driver code, not the driver text.
+            self::assertSame(MatchedMutationFailureStageEnum::Update, $exception->failureStage);
+            self::assertContains($exception->driverCode, [3819, 4025]);
             self::assertSame(RuleEffectEnum::ALLOW, $this->managementQuery->findByIdentity($identity)?->effect);
         } finally {
             self::assertSame(PDO::ERRMODE_SILENT, $this->pdo->getAttribute(PDO::ATTR_ERRMODE));
@@ -198,10 +200,10 @@ final class PdoRuleRepositoryIntegrationTest extends TestCase
     public function schemaAppliesFreshAndReappliesWithoutLosingValidData(): void
     {
         $this->pdo->exec('DROP TABLE IF EXISTS `maa_eligibility_rules`');
-        IntegrationDatabase::applySchema($this->pdo);
+        IntegrationDatabase::applySchema();
 
         $created = $this->repository->create($this->command('product', '150', 'country', 'EG'));
-        IntegrationDatabase::applySchema($this->pdo);
+        IntegrationDatabase::applySchema();
 
         $found = $this->managementQuery->findByIdentity($created->naturalIdentity());
         self::assertNotNull($found);
@@ -663,7 +665,7 @@ final class PdoRuleRepositoryIntegrationTest extends TestCase
         } catch (PDOException $exception) {
             self::assertSame('42S02', $exception->getCode());
         } finally {
-            IntegrationDatabase::applySchema($this->pdo);
+            IntegrationDatabase::applySchema();
         }
     }
 

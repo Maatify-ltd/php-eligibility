@@ -54,7 +54,7 @@ final class EligibilityRuntimeIntegrationTest extends TestCase
     protected function setUp(): void
     {
         $this->pdo = IntegrationDatabase::connect();
-        IntegrationDatabase::applySchema($this->pdo);
+        IntegrationDatabase::applySchema();
         IntegrationDatabase::clearRules($this->pdo);
         $this->repository = new PdoRuleCommandRepository($this->pdo);
         $this->managementQuery = new PdoRuleManagementQuery($this->pdo);

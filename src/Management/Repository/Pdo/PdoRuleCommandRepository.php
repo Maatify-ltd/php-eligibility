@@ -10,6 +10,7 @@ use Maatify\Eligibility\Management\Repository\RuleMutationSupportInterface;
 use Maatify\Eligibility\ValueObject\Subject;
 use Maatify\Eligibility\Exception\RuleConcurrencyConflictException;
 use Maatify\Eligibility\Exception\RuleIdentityConflictException;
+use Maatify\Eligibility\Exception\RuleMutationSettlementException;
 use Maatify\Eligibility\Management\Command\CleanupSubjectCommand;
 use Maatify\Eligibility\Management\Command\CreateRuleCommand;
 use Maatify\Eligibility\Management\Command\DeactivateRuleCommand;
@@ -21,17 +22,25 @@ use Maatify\Eligibility\Enum\RuleEffectEnum;
 use Maatify\Eligibility\ValueObject\RuleIdentity;
 use Maatify\Eligibility\Enum\RuleLifecycleEnum;
 use Maatify\Eligibility\Repository\Pdo\PdoRuleHydrationTrait;
+use Maatify\PhpPersistence\Transaction\Criteria\SafeMatchedIdentityMutationPlan;
+use Maatify\PhpPersistence\Transaction\DTO\MatchedMutationSettlementDTO;
+use Maatify\PhpPersistence\Transaction\Enum\MatchedMutationDispositionEnum;
+use Maatify\PhpPersistence\Transaction\Exception\MatchedMutationExecutionException;
+use Maatify\PhpPersistence\Transaction\Repository\PdoSafeMatchedMutationAttempt;
+use Maatify\PhpPersistence\Transaction\ValueObject\MatchedMutationIdentityDomain;
 use PDO;
 use PDOException;
 use PDOStatement;
+use Throwable;
 
 /**
  * Direct-PDO Rule mutation and Subject-coordination adapter.
  *
  * Natural-identity uniqueness conflicts and unresolved lock-wait-timeout/deadlock
  * conflicts are translated to typed package exceptions while unrelated PDO
- * failures propagate. Lock creation is transaction-scoped and is used by the
- * management service for atomic desired-state replacement.
+ * failures propagate. Effect and lifecycle commands use the shared matched
+ * mutation. Lock creation is transaction-scoped and is used by the management
+ * service for atomic desired-state replacement.
  */
 final class PdoRuleCommandRepository implements
     RuleCommandRepositoryInterface,
@@ -90,40 +99,42 @@ final class PdoRuleCommandRepository implements
     /** Mutates effect state and returns false only when the natural identity is absent. */
     public function updateEffect(UpdateRuleEffectCommand $command): bool
     {
-        $identity = $this->boundedIdentity($command->identity);
-
-        return $this->updateAndCheckIdentity(
-            'UPDATE `' . self::TABLE . '` SET `effect` = ? '
-            . 'WHERE `subject_type` = ? AND `subject_id` = ? AND `dimension_key` = ? AND `dimension_value` = ?',
-            [$command->effect->value, ...$this->identityParameters($identity)],
-            $identity,
-        );
+        return $this->mutateMatchedRule($command->identity, ['effect' => $command->effect->value]);
     }
 
     /** Marks the identity inactive without deleting it; false means the identity is absent. */
     public function deactivate(DeactivateRuleCommand $command): bool
     {
-        $identity = $this->boundedIdentity($command->identity);
-
-        return $this->updateAndCheckIdentity(
-            'UPDATE `' . self::TABLE . '` SET `lifecycle` = ? '
-            . 'WHERE `subject_type` = ? AND `subject_id` = ? AND `dimension_key` = ? AND `dimension_value` = ?',
-            [RuleLifecycleEnum::INACTIVE->value, ...$this->identityParameters($identity)],
-            $identity,
-        );
+        return $this->mutateMatchedRule($command->identity, ['lifecycle' => RuleLifecycleEnum::INACTIVE->value]);
     }
 
     /** Marks the identity active without creating a duplicate; false means it is absent. */
     public function reactivate(ReactivateRuleCommand $command): bool
     {
-        $identity = $this->boundedIdentity($command->identity);
+        return $this->mutateMatchedRule($command->identity, ['lifecycle' => RuleLifecycleEnum::ACTIVE->value]);
+    }
 
-        return $this->updateAndCheckIdentity(
-            'UPDATE `' . self::TABLE . '` SET `lifecycle` = ? '
+    /**
+     * Writes one Rule inside the caller's replacement transaction.
+     *
+     * The caller read the Rule under the Subject coordination lock, which
+     * cleanup also takes, so the identity cannot be removed and created again
+     * between the two statements.
+     */
+    public function writeLockedRuleState(RuleIdentity $identity, ?RuleEffectEnum $effect, RuleLifecycleEnum $lifecycle): bool
+    {
+        $identity = $this->boundedIdentity($identity);
+        $statement = $this->prepareMutation(
+            'UPDATE `' . self::TABLE . '` SET `lifecycle` = ?' . ($effect === null ? '' : ', `effect` = ?') . ' '
             . 'WHERE `subject_type` = ? AND `subject_id` = ? AND `dimension_key` = ? AND `dimension_value` = ?',
-            [RuleLifecycleEnum::ACTIVE->value, ...$this->identityParameters($identity)],
-            $identity,
         );
+        $this->executeMutation($statement, [
+            $lifecycle->value,
+            ...($effect === null ? [] : [$effect->value]),
+            ...array_values($this->identityColumns($identity)),
+        ]);
+
+        return $statement->rowCount() > 0 || $this->exists($identity);
     }
 
     /** Deletes all persisted Rules for the Subject; transaction ownership remains with the service. */
@@ -187,14 +198,14 @@ final class PdoRuleCommandRepository implements
         ]);
     }
 
-    /** @return list<string> */
-    private function identityParameters(RuleIdentity $identity): array
+    /** @return array{subject_type: string, subject_id: string, dimension_key: string, dimension_value: string} */
+    private function identityColumns(RuleIdentity $identity): array
     {
         return [
-            $identity->subjectType,
-            $identity->subjectId,
-            $identity->dimensionKey,
-            $identity->dimensionValue,
+            'subject_type' => $identity->subjectType,
+            'subject_id' => $identity->subjectId,
+            'dimension_key' => $identity->dimensionKey,
+            'dimension_value' => $identity->dimensionValue,
         ];
     }
 
@@ -208,17 +219,66 @@ final class PdoRuleCommandRepository implements
         );
     }
 
-    /** @param list<string|int> $parameters */
-    private function updateAndCheckIdentity(string $sql, array $parameters, RuleIdentity $identity): bool
+    /**
+     * Delegates one effect or lifecycle UPDATE to the shared matched mutation,
+     * which locks the Rule by its complete natural identity before it writes.
+     *
+     * An idle connection commits the change; an active Host transaction keeps
+     * it pending. A connection outside the shared contract is refused before
+     * any write by the shared InvalidTransactionConfigurationException.
+     *
+     * @param non-empty-array<'effect'|'lifecycle', string> $assignments
+     */
+    private function mutateMatchedRule(RuleIdentity $identity, array $assignments): bool
     {
-        $statement = $this->prepareMutation($sql);
-        $this->executeMutation($statement, $parameters);
+        $identity = $this->boundedIdentity($identity);
+        $columns = $this->identityColumns($identity);
+        $plan = new SafeMatchedIdentityMutationPlan(
+            $this->currentSchema(),
+            self::TABLE,
+            array_map(static fn(string $value): MatchedMutationIdentityDomain => MatchedMutationIdentityDomain::binary(), $columns),
+            ['effect', 'lifecycle'],
+        );
+        // Sessions without strict SQL mode stay supported: the stored values
+        // are package enums, and any counted diagnostic fails the command.
+        $attempt = PdoSafeMatchedMutationAttempt::withGuardedNonStrict();
 
-        if ($statement->rowCount() > 0) {
-            return true;
+        try {
+            return $attempt->runByIdentity($this->pdo, $plan, $columns, $assignments);
+        } catch (Throwable $failure) {
+            self::propagateMatchedFailure($failure, $attempt->settlement());
+        }
+    }
+
+    /** Returns the connection's default database, or an empty name that the shared plan refuses. */
+    private function currentSchema(): string
+    {
+        try {
+            $schema = $this->fetchRows('SELECT DATABASE() AS `schema_name`', [])[0]['schema_name'] ?? null;
+        } catch (PDOException $exception) {
+            self::propagateMutationFailure($exception);
         }
 
-        return $this->exists($identity);
+        return is_string($schema) ? $schema : '';
+    }
+
+    /**
+     * Keeps the typed concurrency conflict, and never hides that the shared
+     * receipt requires the caller to discard the connection.
+     */
+    private static function propagateMatchedFailure(Throwable $failure, ?MatchedMutationSettlementDTO $settlement): never
+    {
+        $discard = $settlement?->disposition === MatchedMutationDispositionEnum::DiscardRequired;
+        $conflict = match (true) {
+            $failure instanceof PDOException => MySqlConcurrencyConflictClassifier::isConcurrencyConflict($failure),
+            $failure instanceof MatchedMutationExecutionException => MySqlConcurrencyConflictClassifier::isConcurrencyDriverCode($failure->driverCode),
+            default => false,
+        };
+        if ($conflict) {
+            throw new RuleConcurrencyConflictException(previous: $failure, connectionDiscardRequired: $discard);
+        }
+
+        throw $discard ? new RuleMutationSettlementException($failure) : $failure;
     }
 
     /** Prepares a write without letting driver-reported concurrency failures bypass classification. */
@@ -263,7 +323,7 @@ final class PdoRuleCommandRepository implements
             'SELECT 1 AS `found` FROM `' . self::TABLE . '` '
             . 'WHERE `subject_type` = ? AND `subject_id` = ? AND `dimension_key` = ? AND `dimension_value` = ? '
             . 'LIMIT 1',
-            $this->identityParameters($identity),
+            array_values($this->identityColumns($identity)),
         );
 
         return $rows !== [];

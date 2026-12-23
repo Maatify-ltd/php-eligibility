@@ -21,7 +21,17 @@ final class MySqlConcurrencyConflictClassifier
         $errorInfo = $exception->errorInfo;
         $driverCode = is_array($errorInfo) ? ($errorInfo[1] ?? null) : null;
 
-        return (is_int($driverCode) && ($driverCode === self::LOCK_WAIT_TIMEOUT || $driverCode === self::DEADLOCK))
-            || (is_string($driverCode) && ($driverCode === (string) self::LOCK_WAIT_TIMEOUT || $driverCode === (string) self::DEADLOCK));
+        return self::isConcurrencyDriverCode($driverCode);
+    }
+
+    /** Accepts the exact driver codes as an int or as PDO's numeric text, and nothing else. */
+    public static function isConcurrencyDriverCode(mixed $driverCode): bool
+    {
+        return in_array($driverCode, [
+            self::LOCK_WAIT_TIMEOUT,
+            self::DEADLOCK,
+            (string) self::LOCK_WAIT_TIMEOUT,
+            (string) self::DEADLOCK,
+        ], true);
     }
 }

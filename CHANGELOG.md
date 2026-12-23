@@ -8,7 +8,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- Require Stable `maatify/php-persistence ^1.0`. Consumers upgrading from RC.3
+- Require Stable `maatify/php-persistence ^1.2`. Consumers upgrading from RC.3
   must remove or update an explicit root pin to Persistence `1.0.0-rc.1@RC`.
 - Shared pagination results report the enum case names `Asc` and `Desc`.
   Alias constants, backing values, and pagination JSON remain compatible.
@@ -16,6 +16,15 @@ All notable changes to this project will be documented in this file.
   RC.1 before upgrading. Directly constructed pagination DTOs now reject sort
   identifiers with a trailing line feed. See the
   [upgrade notes](docs/guides/USAGE_GUIDE.md#upgrading-from-eligibility-rc3).
+- **Breaking:** `updateRuleEffect()`, `deactivateRule()`, and `reactivateRule()`
+  use the shared matched mutation and accept only the connections described in
+  the [Package Reference](ELIGIBILITY_PACKAGE_REFERENCE.md#single-rule-command-connections).
+  Other connections, such as persistent ones, `PDO` subclasses, or SERIALIZABLE
+  sessions, are refused with `InvalidTransactionConfigurationException` before
+  any write. After a deadlock in one of these commands, open a new connection.
+- `RuleConcurrencyConflictException::connectionDiscardRequired()` and the new
+  `RuleMutationSettlementException` report when the PDO connection must be
+  discarded.
 - Adopt the pinned engineering standards revision. Release verification now
   checks the archive, Composer manifest, and release presentation for an exact
   target and commit.
@@ -26,6 +35,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- An effect or lifecycle command no longer reports success without changing the
+  Rule when another connection creates the same Rule at the same moment.
 - With `PDO::ERRMODE_SILENT` or `PDO::ERRMODE_WARNING`, a statement failure
   that PDO reports without throwing in a statement Eligibility runs directly
   now raises a `PDOException` carrying the driver's `errorInfo` instead of

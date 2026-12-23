@@ -42,7 +42,7 @@
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",
         "maatify/exceptions": "^1.0",
-        "maatify/php-persistence": "^1.0",
+        "maatify/php-persistence": "^1.2",
         "php": ">=8.4.27 <8.5.0 || >=8.5.12 <8.6.0"
     },
     "require-dev": {
