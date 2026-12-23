@@ -141,8 +141,9 @@ issues.
 ## Release verification
 
 Run these commands from a Git checkout. The `Composer contract` job of
-`ci-quality` runs the first two on every change. The exact-target commands
-apply only while a release target is being prepared.
+`ci-quality` runs the first two on every change. It also runs the mechanical
+release checks and the install simulation while a release target is being
+prepared.
 
 - `tools/check-composer-php-boundaries.sh` checks the PHP constraint using
   Composer.
@@ -168,9 +169,9 @@ apply only while a release target is being prepared.
   - the undated CHANGELOG target section; and
   - the SECURITY release-candidate wording.
 
-  No unpublished target is selected now, so CI does not run this command or
-  the install simulation. The change that prepares the next target adds both to
-  the `Composer contract` job for that target and the checked-out commit. The
+  CI passes the target configured as `RAV_TARGET` in
+  `.github/workflows/ci-quality.yml` and the checked-out commit. The change that
+  documents the publication removes both exact-target steps. The
   command prints the SHA-256 of both archives and one line per `RP-` obligation: `A` is
   the mechanical result, and `B` is the semantic part that the Lead must judge.
   A passing command is not Release Artifact Verification. That passes only when

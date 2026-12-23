@@ -21,8 +21,9 @@ defines the meaning of Subject types and Context dimensions, wires the package's
 PDO adapters, manages the package-owned schema, and maps the typed result to its
 own API or UI behavior.
 
-This guide describes `1.0.0-rc.4` with Stable Persistence. For
-earlier releases, see the guides at the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.3/docs/guides/USAGE_GUIDE.md)
+This guide describes the `1.0.0-rc.5` target with Stable Persistence. For
+published releases, see the guides at the [RC.4 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.4/docs/guides/USAGE_GUIDE.md),
+the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.3/docs/guides/USAGE_GUIDE.md)
 and the [RC.2 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/docs/guides/USAGE_GUIDE.md).
 
 For local development, install dependencies with Composer before running the
@@ -53,10 +54,21 @@ prints `SKIP` and exits without attempting a connection. The examples apply
 the package's `schema/eligibility_rules.sql` asset and use the same PDO
 connection for every Eligibility adapter and the shared transaction runner.
 
+## Upgrading from Eligibility RC.4
+
+The upgrade needs no change in code, schema, or connection settings. RC.4 and
+the `1.0.0-rc.5` target have the same public API and dependency constraints.
+After `1.0.0-rc.5` is published, run
+`composer require maatify/php-eligibility:1.0.0-rc.5@RC`.
+
+Every operation now works with `PDO::ATTR_CASE` set to `PDO::CASE_UPPER`. With
+RC.4, evaluation, the management reads, and
+`replaceDimensionRules()` failed on it.
+
 ## Upgrading from Eligibility RC.3
 
 Published Eligibility RC.3 pins `maatify/php-persistence 1.0.0-rc.1`.
-Eligibility RC.4 requires Stable Persistence `^1.2`. Prepare for any cached
+Eligibility RC.4 and later require Stable Persistence `^1.2`. Prepare for any cached
 page migration described below before updating your installed dependencies.
 
 1. If Persistence is only a transitive dependency, remove its explicit RC.1
@@ -65,8 +77,9 @@ page migration described below before updating your installed dependencies.
    directly requires Persistence, set a compatible Stable constraint with
    `composer require 'maatify/php-persistence:^1.2' --no-update`.
 2. Resolve Eligibility and its dependencies together with
-   `--with-all-dependencies` so Composer can replace the locked RC.1. Run
-   `composer require maatify/php-eligibility:1.0.0-rc.4@RC --with-all-dependencies`.
+   `--with-all-dependencies` so Composer can replace the locked RC.1. After
+   `1.0.0-rc.5` is published, run
+   `composer require maatify/php-eligibility:1.0.0-rc.5@RC --with-all-dependencies`.
    For a checkout, configure the path repository described in
    [Development access](../../README.md#development-access), then run
    `composer require maatify/php-eligibility:dev-local --with-all-dependencies`.

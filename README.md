@@ -10,7 +10,7 @@
 
 **Package status:**<br>
 [![Release state](https://img.shields.io/badge/Status-Release%20Candidate-orange)](#status)
-[![Version](https://img.shields.io/badge/Version-1.0.0--rc.4-orange)](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.4)
+[![Version](https://img.shields.io/badge/Target-1.0.0--rc.5-orange)](#status)
 [![PHP](https://img.shields.io/badge/PHP-%5E8.4-8892BF)](composer.json)
 [![License](https://img.shields.io/badge/License-proprietary-lightgrey)](LICENSE)
 [![PHPStan](https://img.shields.io/badge/PHPStan-level%20max-success)](https://github.com/Maatify-ltd/php-eligibility/actions/workflows/ci-quality.yml)
@@ -52,15 +52,16 @@ The package knows external identities only. It does not know the database
 model, lifecycle, or implementation of the domains that own those identities.
 
 The [Package Reference](ELIGIBILITY_PACKAGE_REFERENCE.md) documents the
-current API. See the [RC.4 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.4)
-for the documentation shipped with the published release.
+`1.0.0-rc.5` target. See the [RC.4 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.4)
+for the documentation shipped with the published RC.4 release.
 
 ## Status
 
-- **Published RC:** [`v1.0.0-rc.4` on Packagist](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.4).
-- **Published Stable:** None.
-- **Published artifact verification:** [PASS on `c37bb8b`](https://github.com/Maatify-ltd/php-eligibility/issues/45#issuecomment-7999013998).
-- **Persistence:** Requires Stable `maatify/php-persistence ^1.2`.
+- **Release artifact target:** `1.0.0-rc.5` (Release Candidate).
+- **Publication state at qualification:** `1.0.0-rc.5` unpublished.
+- **Published RC at qualification:** [`v1.0.0-rc.4` on Packagist](https://packagist.org/packages/maatify/php-eligibility#v1.0.0-rc.4) ([published artifact verification](https://github.com/Maatify-ltd/php-eligibility/issues/45#issuecomment-7999013998)).
+- **Published Stable at qualification:** None.
+- **Persistence:** The target requires Stable `maatify/php-persistence ^1.2`.
 
 ## Key Features
 
@@ -90,7 +91,7 @@ for the documentation shipped with the published release.
 
 ## Requirements
 
-These requirements describe `1.0.0-rc.4`. See [Installation](#installation)
+These requirements describe the `1.0.0-rc.5` target. See [Installation](#installation)
 for earlier releases.
 
 | Requirement | Constraint |
@@ -104,8 +105,8 @@ for earlier releases.
 Eligibility uses the shared `SavepointTransactionRunnerInterface` and
 `PdoSavepointTransactionRunner` for transaction ownership, operation-local
 savepoints, cleanup, and preservation of the original `Throwable`.
-Eligibility `1.0.0-rc.4` uses Stable Persistence `^1.2`; `1.0.0-rc.3` uses
-Persistence `1.0.0-rc.1`.
+The `1.0.0-rc.5` target and Eligibility `1.0.0-rc.4` use Stable Persistence
+`^1.2`; `1.0.0-rc.3` uses Persistence `1.0.0-rc.1`.
 
 The database contract requires transactional InnoDB-style package-owned table
 behavior, binary-safe exact-value storage/comparison, the bounded indexed-key
@@ -116,18 +117,20 @@ executed MariaDB verification.
 
 ## Installation
 
-Install `1.0.0-rc.4` from Packagist. The root project keeps Composer's
+After `1.0.0-rc.5` is published, install the exact target from Packagist.
+Until then the command does not resolve. The root project keeps Composer's
 default minimum stability, and Persistence resolves to a Stable `1.x` release
 without an extra root requirement.
 
 ```bash
-composer require maatify/php-eligibility:1.0.0-rc.4@RC
+composer require maatify/php-eligibility:1.0.0-rc.5@RC
 ```
 
 Projects on RC.3 must remove or update the explicit root pin to Persistence
 `1.0.0-rc.1@RC` first; see the
 [upgrade notes](docs/guides/USAGE_GUIDE.md#upgrading-from-eligibility-rc3).
-For RC.3 and RC.2, use the guides at the
+For earlier releases, use the guides at the
+[RC.4 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.4), the
 [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.3) and the
 [RC.2 tag](https://github.com/Maatify-ltd/php-eligibility/tree/v1.0.0-rc.2).
 
@@ -284,7 +287,7 @@ installing or trying the package.
 | [Usage Guide](docs/guides/USAGE_GUIDE.md) | Consumer-facing API guide, capability decision map, input/output types, transaction notes, and links to runnable examples. |
 | [Runnable Examples](examples/) | Standalone public-API examples for evaluation, batch evaluation, management, replacement, PDO wiring, and typed exception handling. |
 | [Schema](schema/README.md) | Persistence contract, tables, bounds, applying/reapplying, and the local MySQL fixture. |
-| [CHANGELOG](CHANGELOG.md) | Published releases and compatibility changes. |
+| [CHANGELOG](CHANGELOG.md) | The `1.0.0-rc.5` target, published releases, and compatibility changes. |
 | [Security Policy](SECURITY.md) | Support state, vulnerability reporting, and scope. |
 | [Contributing Guide](CONTRIBUTING.md) | Contribution expectations, local verification, and PR requirements. |
 | [Code of Conduct](CODE_OF_CONDUCT.md) | Community rules and reporting. |

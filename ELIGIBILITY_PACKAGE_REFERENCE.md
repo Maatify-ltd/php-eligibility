@@ -3,11 +3,12 @@
 ## Status
 
 This document defines the public behavior and complete Public Runtime API
-inventory of the `1.0.0-rc.4` target, unpublished at qualification. References
+inventory of the `1.0.0-rc.5` target, unpublished at qualification. References
 to RC.3 below identify the behavior carried forward from that release. The
 [Persistence dependency section](#persistence-dependency-and-transaction-ownership)
-records the target's transition to Stable Persistence. For published release
-contracts, see the references at the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.3/ELIGIBILITY_PACKAGE_REFERENCE.md)
+records the transition to Stable Persistence made in RC.4. For published release
+contracts, see the references at the [RC.4 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.4/ELIGIBILITY_PACKAGE_REFERENCE.md),
+the [RC.3 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.3/ELIGIBILITY_PACKAGE_REFERENCE.md)
 and the [RC.2 tag](https://github.com/Maatify-ltd/php-eligibility/blob/v1.0.0-rc.2/ELIGIBILITY_PACKAGE_REFERENCE.md).
 
 The implementation MUST conform to the boundaries, invariants, decision semantics, lifecycle rules, ordering rules, and operational contracts defined here. Changes to these semantics require an explicit documentation decision before implementation changes are accepted.
@@ -1311,7 +1312,7 @@ The Host owns:
 
 ## Persistence dependency and transaction ownership
 
-The `1.0.0-rc.4` target requires `maatify/php-persistence ^1.2` under
+The `1.0.0-rc.5` target requires `maatify/php-persistence ^1.2` under
 [DEC-009](docs/decisions/DEC-009-shared-matched-mutation.md).
 [DEC-002](docs/decisions/DEC-002-rc2-management-operational-read-contract.md)
 still governs the Management/Host boundary and the paginated read and
@@ -1398,7 +1399,7 @@ Host Input
   → Observable Result
 ```
 
-This workflow is normative at the responsibility and observable-behavior level. The implemented Public Runtime API inventory below is the authoritative record of the `1.0.0-rc.4` target's concrete PHP classes, FQCNs, signatures, adapters, and dependency wiring. Documentation MUST NOT invent classes or wiring that are absent from that inventory and the current source.
+This workflow is normative at the responsibility and observable-behavior level. The implemented Public Runtime API inventory below is the authoritative record of the `1.0.0-rc.5` target's concrete PHP classes, FQCNs, signatures, adapters, and dependency wiring. Documentation MUST NOT invent classes or wiring that are absent from that inventory and the current source.
 
 1. The Host validates the external Subject and resolves its business Context. It constructs the canonical typed Subject and immutable Context using the exact string rules and Context shape defined in this reference. Host-owned semantic normalization, such as choosing an uppercase country code, occurs before the package boundary.
 2. The Host calls the public Eligibility API for one Subject or an ordered batch of Subjects. The public operation is conceptually `decide(Subject, Context)` or `decideMany(Subjects, Context)`; these labels describe the frozen capability and do not freeze concrete PHP names.
@@ -1413,12 +1414,12 @@ The Consumer Verification Harness required by the adopted Testing and CI Standar
 ## Public Runtime API inventory
 
 This inventory records the public Runtime API implemented in the
-`1.0.0-rc.4` target. The entries below describe the current code and capabilities.
+`1.0.0-rc.5` target. The entries below describe the current code and capabilities.
 The source history is preserved in Git and the release history, not in this
 current API taxonomy. The current inventory covers the model, commands, query contracts, typed
 results, service boundaries, semantic exceptions, concrete runtime services,
 and direct-PDO persistence adapters. The public default PDO runtime
-construction path is part of the `1.0.0-rc.4` target's contract.
+construction path is part of the `1.0.0-rc.5` target's contract.
 
 ### Model and validation types
 
