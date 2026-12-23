@@ -55,9 +55,6 @@ final class PdoRuleCommandRepository implements
 
     private const SUBJECT_LOCK_TABLE = 'maa_eligibility_subject_locks';
 
-    /** Rows locked by one statement when a replacement starts. */
-    private const ROW_LOCK_CHUNK = 500;
-
     public function __construct(private readonly PDO $pdo) {}
 
     /** Persists a new active Rule and translates duplicate natural identity to a typed conflict. */
@@ -179,53 +176,53 @@ final class PdoRuleCommandRepository implements
         ]);
     }
 
-    public function inHostTransaction(): bool
+    /**
+     * Requests READ COMMITTED for the replacement transaction that starts next.
+     *
+     * Its locking read then takes no gap locks, which would make replacements
+     * of unrelated Subjects deadlock. The level is not needed for a correct
+     * result, so a Host transaction keeps its own, and so does a session with
+     * statement-based binary logging, which MySQL does not combine with it.
+     */
+    public function prepareReplacementTransaction(): void
     {
-        return $this->pdo->inTransaction();
+        if ($this->pdo->inTransaction()) {
+            return;
+        }
+
+        $format = $this->fetchMutationRows("SHOW SESSION VARIABLES LIKE 'binlog_format'", [])[0]['Value'] ?? null;
+        if ($format !== 'STATEMENT') {
+            $this->executeMutation($this->prepareMutation('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'), []);
+        }
     }
 
     /**
      * Locks and returns the current Rules of one Subject + dimension.
      *
-     * In a Host transaction the whole range is read with a lock, because a
-     * REPEATABLE READ snapshot can predate the Subject lock and hide newer
-     * Rules. In a package-owned transaction the snapshot starts after the
-     * Subject lock, so only the existing rows are locked. That avoids gap
-     * locks, which would make replacements of unrelated Subjects deadlock.
+     * While the read waits for one Rule, another transaction can commit a new
+     * Rule that sorts before it. The read therefore repeats until it returns
+     * no Rule that the previous read had not already locked. Locked Rules
+     * cannot change or disappear, so the last result is one committed state.
      */
-    public function lockAllForSubjectDimension(Subject $subject, string $dimensionKey, bool $inHostTransaction): RuleCollection
+    public function lockAllForSubjectDimension(Subject $subject, string $dimensionKey): RuleCollection
     {
-        $columns = 'SELECT `id`, `subject_type`, `subject_id`, `dimension_key`, `dimension_value`, `effect`, `lifecycle` '
-            . 'FROM `' . self::TABLE . '` ';
-        $rows = $this->fetchMutationRows(
-            $columns . 'WHERE `subject_type` = ? AND `subject_id` = ? AND `dimension_key` = ? '
-            . 'ORDER BY `dimension_value`' . ($inHostTransaction ? ' FOR UPDATE' : ''),
-            [
-                CanonicalString::validateSubjectType($subject->subjectType),
-                CanonicalString::validateSubjectId($subject->subjectId),
-                CanonicalString::validateDimensionKey($dimensionKey),
-            ],
-        );
-        if (!$inHostTransaction) {
-            $ids = [];
-            foreach ($rows as $row) {
-                $id = $row['id'] ?? null;
-                if (!is_int($id) && !is_string($id)) {
-                    throw new InvalidPersistedRuleStateException('Expected a persisted Rule row identifier.');
-                }
-
-                $ids[] = $id;
-            }
-
-            $rows = [];
-            foreach (array_chunk($ids, self::ROW_LOCK_CHUNK) as $chunk) {
-                array_push($rows, ...$this->fetchMutationRows(
-                    $columns . 'FORCE INDEX (PRIMARY) WHERE `id` IN (' . implode(', ', array_fill(0, count($chunk), '?')) . ') '
-                    . 'ORDER BY `id` FOR UPDATE',
-                    $chunk,
-                ));
-            }
-        }
+        $parameters = [
+            CanonicalString::validateSubjectType($subject->subjectType),
+            CanonicalString::validateSubjectId($subject->subjectId),
+            CanonicalString::validateDimensionKey($dimensionKey),
+        ];
+        $locked = 0;
+        do {
+            $previouslyLocked = $locked;
+            $rows = $this->fetchMutationRows(
+                'SELECT `subject_type`, `subject_id`, `dimension_key`, `dimension_value`, `effect`, `lifecycle` '
+                . 'FROM `' . self::TABLE . '` FORCE INDEX (`uq_maa_eligibility_rules_natural_identity`) '
+                . 'WHERE `subject_type` = ? AND `subject_id` = ? AND `dimension_key` = ? '
+                . 'ORDER BY `dimension_value` FOR UPDATE',
+                $parameters,
+            );
+            $locked = count($rows);
+        } while ($locked !== $previouslyLocked);
 
         return new RuleCollection(...array_map($this->hydrate(...), $rows));
     }

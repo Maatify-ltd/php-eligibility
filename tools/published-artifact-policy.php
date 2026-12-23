@@ -22,13 +22,14 @@ const PUBLISHED_ARTIFACT_PACKAGE = 'maatify/php-eligibility';
 
 /**
  * @param string $installedJson Contents of vendor/composer/installed.json.
+ * @param string $composerDirectory Directory of that file; `install-path` is relative to it.
  * @param string $version Exact published version.
  * @param string $qualifiedSha Full release-qualified commit SHA.
  * @param string $qualifiedRoot Extracted Git archive of that commit.
  * @param string $installedRoot Installed package directory.
  * @return list<string> Reasons that publication integrity is not proven.
  */
-function publishedArtifactViolations(string $installedJson, string $version, string $qualifiedSha, string $qualifiedRoot, string $installedRoot): array
+function publishedArtifactViolations(string $installedJson, string $composerDirectory, string $version, string $qualifiedSha, string $qualifiedRoot, string $installedRoot): array
 {
     try {
         $installed = json_decode($installedJson, true, 512, JSON_THROW_ON_ERROR);
@@ -54,6 +55,22 @@ function publishedArtifactViolations(string $installedJson, string $version, str
 
     if (($package['installation-source'] ?? null) !== 'dist') {
         $violations[] = sprintf('installation source is %s instead of "dist"', json_encode($package['installation-source'] ?? null));
+    }
+
+    $dist = is_array($package['dist'] ?? null) ? $package['dist'] : [];
+    foreach (['type', 'url'] as $field) {
+        if (!is_string($dist[$field] ?? null) || trim($dist[$field]) === '') {
+            $violations[] = sprintf('dist %s is %s, so the delivered distribution is not identified', $field, json_encode($dist[$field] ?? null));
+        }
+    }
+    if (($dist['mirrors'] ?? []) !== []) {
+        $violations[] = 'dist lists mirrors, so the URL that served the package is ambiguous';
+    }
+
+    $installPath = $package['install-path'] ?? null;
+    $resolvedPath = is_string($installPath) && $installPath !== '' ? realpath($composerDirectory . '/' . $installPath) : false;
+    if ($resolvedPath === false || $resolvedPath !== realpath($installedRoot)) {
+        $violations[] = sprintf('install path %s is not the inspected package directory', json_encode($installPath, JSON_UNESCAPED_SLASHES));
     }
 
     foreach (['dist', 'source'] as $representation) {
@@ -87,6 +104,55 @@ function publishedArtifactViolations(string $installedJson, string $version, str
     }
 
     return $violations;
+}
+
+/**
+ * Describes an accepted package from Composer's own metadata and the installed
+ * files, so that the output alone can be retained after the root is deleted.
+ * PAV_CONTENT_SHA256 is the SHA-256 of all PAV_FILE values, one per line.
+ */
+function publishedArtifactEvidence(string $installedJson, string $installedRoot): string
+{
+    $installed = json_decode($installedJson, true, 512, JSON_THROW_ON_ERROR);
+    $packages = is_array($installed) && is_array($installed['packages'] ?? null) ? $installed['packages'] : [];
+    $evidence = [];
+    foreach ($packages as $package) {
+        if (!is_array($package) || ($package['name'] ?? null) !== PUBLISHED_ARTIFACT_PACKAGE) {
+            continue;
+        }
+
+        $dist = is_array($package['dist'] ?? null) ? $package['dist'] : [];
+        $source = is_array($package['source'] ?? null) ? $package['source'] : [];
+        $evidence = [
+            'PAV_PACKAGE' => $package['name'],
+            'PAV_VERSION' => $package['version'] ?? null,
+            'PAV_INSTALLATION_SOURCE' => $package['installation-source'] ?? null,
+            'PAV_DIST_TYPE' => $dist['type'] ?? null,
+            'PAV_DIST_URL' => $dist['url'] ?? null,
+            'PAV_DIST_REFERENCE' => $dist['reference'] ?? null,
+            'PAV_DIST_SHASUM' => $dist['shasum'] ?? null,
+            'PAV_SOURCE_TYPE' => $source['type'] ?? null,
+            'PAV_SOURCE_URL' => $source['url'] ?? null,
+            'PAV_SOURCE_REFERENCE' => $source['reference'] ?? null,
+            'PAV_INSTALL_PATH' => $package['install-path'] ?? null,
+        ];
+    }
+
+    $output = '';
+    foreach ($evidence as $name => $value) {
+        $output .= $name . '=' . (is_string($value) && $value !== '' ? $value : '(not exposed)') . "\n";
+    }
+
+    $files = '';
+    foreach (publishedArtifactHashes($installedRoot) as $path => $hash) {
+        $files .= $hash . '  ' . $path . "\n";
+        $output .= 'PAV_FILE=' . $hash . '  ' . $path . "\n";
+    }
+
+    return $output
+        . 'PAV_INSTALLED_ROOT=' . realpath($installedRoot) . "\n"
+        . 'PAV_FILES_MATCHED=' . substr_count($files, "\n") . "\n"
+        . 'PAV_CONTENT_SHA256=' . hash('sha256', $files) . "\n";
 }
 
 /** @return array<string, string> SHA-256 by relative path; a symbolic link never matches a file. */
@@ -126,7 +192,7 @@ function publishedArtifactCli(mixed $argv): int
         return 1;
     }
 
-    $violations = publishedArtifactViolations($installedJson, $arguments[1], $arguments[2], $arguments[3], $arguments[4]);
+    $violations = publishedArtifactViolations($installedJson, dirname($arguments[0]), $arguments[1], $arguments[2], $arguments[3], $arguments[4]);
     foreach ($violations as $violation) {
         fwrite(STDERR, 'PAV violation: ' . $violation . "\n");
     }
@@ -135,7 +201,7 @@ function publishedArtifactCli(mixed $argv): int
         return 1;
     }
 
-    printf("PAV_INSTALLATION_SOURCE=dist\nPAV_REFERENCE=%s\nPAV_FILES_MATCHED=%d\n", $arguments[2], count(publishedArtifactHashes($arguments[4])));
+    fwrite(STDOUT, publishedArtifactEvidence($installedJson, $arguments[4]));
 
     return 0;
 }

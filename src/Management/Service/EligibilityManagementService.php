@@ -150,14 +150,13 @@ final class EligibilityManagementService implements EligibilityManagementService
      */
     public function replaceDimensionRules(ReplaceDimensionRulesCommand $command): void
     {
-        $inHostTransaction = $this->mutationSupport->inHostTransaction();
-        $this->transactionRunner->run(function () use ($command, $inHostTransaction): void {
+        $this->mutationSupport->prepareReplacementTransaction();
+        $this->transactionRunner->run(function () use ($command): void {
             $this->mutationSupport->lockSubjectForMutation($command->subject);
 
             $existingRules = $this->mutationSupport->lockAllForSubjectDimension(
                 $command->subject,
                 $command->dimensionKey,
-                $inHostTransaction,
             );
             /** @var array<string, Rule> $existingByValue */
             $existingByValue = [];

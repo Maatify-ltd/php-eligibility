@@ -18,18 +18,19 @@ interface RuleMutationSupportInterface
     /** Acquires the package-owned Subject coordination lock inside a transaction. */
     public function lockSubjectForMutation(Subject $subject): void;
 
-    /** Reports whether the Host already owns a transaction on this connection. */
-    public function inHostTransaction(): bool;
+    /**
+     * Prepares the connection for a package-owned replacement transaction.
+     * Call it immediately before the transaction runner. It changes nothing
+     * when the Host already owns a transaction.
+     */
+    public function prepareReplacementTransaction(): void;
 
     /**
-     * Loads and locks the current committed state of every Rule for one
-     * Subject + dimension, without the management read bound. The caller holds
-     * the Subject lock.
-     *
-     * Pass true when the Host opened the transaction, because its snapshot can
-     * be older than the Subject lock.
+     * Loads and locks one committed state of every Rule for one Subject +
+     * dimension, without the management read bound. The caller holds the
+     * Subject lock.
      */
-    public function lockAllForSubjectDimension(Subject $subject, string $dimensionKey, bool $inHostTransaction): RuleCollection;
+    public function lockAllForSubjectDimension(Subject $subject, string $dimensionKey): RuleCollection;
 
     /**
      * Writes the desired state of a Rule returned by lockAllForSubjectDimension()

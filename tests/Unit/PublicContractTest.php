@@ -344,7 +344,7 @@ final class PublicContractTest extends TestCase
             self::namedReturnTypeName($activeRuleReader->getMethod('findActiveForSubjects')),
         );
 
-        foreach (['lockSubjectForMutation', 'inHostTransaction', 'lockAllForSubjectDimension', 'writeLockedRuleState', 'deleteSubjectCoordination'] as $methodName) {
+        foreach (['lockSubjectForMutation', 'prepareReplacementTransaction', 'lockAllForSubjectDimension', 'writeLockedRuleState', 'deleteSubjectCoordination'] as $methodName) {
             self::assertTrue($mutationSupport->hasMethod($methodName));
         }
 

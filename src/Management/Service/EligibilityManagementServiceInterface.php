@@ -124,17 +124,18 @@ interface EligibilityManagementServiceInterface
      * deactivated, and unrelated dimensions remain untouched.
      *
      * It works on the current committed Rules, also in a Host transaction with
-     * an older REPEATABLE READ snapshot.
+     * an older REPEATABLE READ snapshot. Without a Host transaction, it runs
+     * its own one under READ COMMITTED.
      *
      * @throws \Maatify\Eligibility\Exception\RuleIdentityConflictException When another connection creates a desired Rule first.
-     * @throws \Maatify\Eligibility\Exception\RuleConcurrencyConflictException On a lock timeout or deadlock. Check transactionRolledBack() in a Host transaction.
+     * @throws \Maatify\Eligibility\Exception\RuleConcurrencyConflictException On a lock timeout or deadlock. In a Host transaction, check connectionDiscardRequired() and then transactionRolledBack().
      */
     public function replaceDimensionRules(ReplaceDimensionRulesCommand $command): void;
 
     /**
      * Removes all Rules and package-owned coordination metadata for the Subject atomically.
      *
-     * @throws \Maatify\Eligibility\Exception\RuleConcurrencyConflictException On a lock timeout or deadlock. Check transactionRolledBack() in a Host transaction.
+     * @throws \Maatify\Eligibility\Exception\RuleConcurrencyConflictException On a lock timeout or deadlock. In a Host transaction, check connectionDiscardRequired() and then transactionRolledBack().
      */
     public function cleanupSubject(CleanupSubjectCommand $command): void;
 }

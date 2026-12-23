@@ -108,6 +108,7 @@ final class PdoRuleFailureBoundaryTest extends TestCase
                 'create' => $repository->create(new CreateRuleCommand($subject, 'country', 'EG', RuleEffectEnum::ALLOW)),
                 'default database lookup' => $repository->updateEffect(new UpdateRuleEffectCommand($identity, RuleEffectEnum::DENY)),
                 'cleanup' => $repository->cleanupSubject(new CleanupSubjectCommand($subject)),
+                'replacement preparation' => $repository->prepareReplacementTransaction(),
                 'lock' => $repository->lockSubjectForMutation($subject),
                 'delete coordination' => $repository->deleteSubjectCoordination($subject),
                 default => self::fail('Unknown mutation fixture case.'),
@@ -126,10 +127,44 @@ final class PdoRuleFailureBoundaryTest extends TestCase
     /** @return iterable<string, array{string, int, bool}> */
     public static function mutationPrepareFailures(): iterable
     {
-        foreach (['create', 'default database lookup', 'cleanup', 'lock', 'delete coordination'] as $operation) {
+        foreach (['create', 'default database lookup', 'cleanup', 'replacement preparation', 'lock', 'delete coordination'] as $operation) {
             yield "$operation native exception" => [$operation, 1213, true];
             yield "$operation false return" => [$operation, 1205, false];
         }
+    }
+
+    /** @param list<string> $expected */
+    #[Test]
+    #[DataProvider('replacementPreparations')]
+    public function replacementRequestsReadCommittedOnlyWhereItIsAllowed(bool $hostTransaction, ?string $format, array $expected): void
+    {
+        $prepared = [];
+        $statement = $this->createStub(PDOStatement::class);
+        $statement->method('execute')->willReturn(true);
+        $statement->method('errorCode')->willReturn('00000');
+        $statement->method('fetchAll')->willReturn($format === null ? [] : [['Variable_name' => 'binlog_format', 'Value' => $format]]);
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('inTransaction')->willReturn($hostTransaction);
+        $pdo->method('prepare')->willReturnCallback(static function (string $sql) use (&$prepared, $statement): PDOStatement {
+            $prepared[] = $sql;
+
+            return $statement;
+        });
+
+        (new PdoRuleCommandRepository($pdo))->prepareReplacementTransaction();
+
+        self::assertSame($expected, $prepared);
+    }
+
+    /** @return iterable<string, array{bool, ?string, list<string>}> */
+    public static function replacementPreparations(): iterable
+    {
+        $lookup = "SHOW SESSION VARIABLES LIKE 'binlog_format'";
+        $request = 'SET TRANSACTION ISOLATION LEVEL READ COMMITTED';
+        yield 'Host transaction' => [true, 'ROW', []];
+        yield 'row logging' => [false, 'ROW', [$lookup, $request]];
+        yield 'variable removed by the server' => [false, null, [$lookup, $request]];
+        yield 'statement logging' => [false, 'STATEMENT', [$lookup]];
     }
 
     #[Test]

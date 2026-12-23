@@ -118,6 +118,51 @@ final class RuleReplacementIsolationIntegrationTest extends TestCase
         self::assertSame(['EG' => 'deny/active', 'KW' => 'deny/active'], $this->stored());
     }
 
+    /**
+     * One Host transaction adds a Rule and changes a stored one while the
+     * replacement waits for it. Every serial order either deactivates the new
+     * Rule or keeps the Host's effect.
+     */
+    #[Test]
+    #[DataProvider('concurrentMembershipChanges')]
+    public function replacementNeverMissesARuleCommittedWithAChangeItSees(string $owner, string $isolation, string $value): void
+    {
+        $this->pdo->beginTransaction();
+        $this->management->updateRuleEffect(new UpdateRuleEffectCommand(new RuleIdentity('product', '1', 'country', 'EG'), RuleEffectEnum::ALLOW));
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/../Support/ConcurrencyWorker.php', 'replace-under', 'product', '1', 'country', '[["EG","deny"]]', $isolation, $owner],
+            [1 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $this->waitForABlockedRulesStatement();
+        $this->management->createRule(new CreateRuleCommand($this->subject, 'country', $value, RuleEffectEnum::ALLOW));
+        $this->pdo->commit();
+        $output = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+
+        self::assertSame(0, proc_close($process), (string) $output);
+        $expected = ['EG' => 'deny/active', $value => 'allow/inactive'];
+        ksort($expected);
+        self::assertSame($expected, $this->stored());
+    }
+
+    /**
+     * The value sorts before or after the Rule that the replacement waits for.
+     *
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function concurrentMembershipChanges(): iterable
+    {
+        yield 'package transaction, REPEATABLE READ, earlier value' => ['package', 'REPEATABLE READ', 'AA'];
+        yield 'package transaction, REPEATABLE READ, later value' => ['package', 'REPEATABLE READ', 'SA'];
+        yield 'package transaction, READ COMMITTED, earlier value' => ['package', 'READ COMMITTED', 'AA'];
+        yield 'package transaction, READ COMMITTED, later value' => ['package', 'READ COMMITTED', 'SA'];
+        yield 'Host transaction, REPEATABLE READ, later value' => ['host', 'REPEATABLE READ', 'SA'];
+        yield 'Host transaction, READ COMMITTED, earlier value' => ['host', 'READ COMMITTED', 'AA'];
+        yield 'Host transaction, READ COMMITTED, later value' => ['host', 'READ COMMITTED', 'SA'];
+    }
+
     #[Test]
     public function replacementsOfUnrelatedSubjectsDoNotBlockEachOther(): void
     {
@@ -126,13 +171,16 @@ final class RuleReplacementIsolationIntegrationTest extends TestCase
         $subjects = [new Subject('product', '7'), new Subject('product', '8')];
         foreach ([$this->pdo, $this->other] as $connection) {
             $connection->exec('SET SESSION innodb_lock_wait_timeout = 1');
+        }
+        foreach ([[$this->pdo, $first], [$this->other, $second]] as [$connection, $repository]) {
+            $repository->prepareReplacementTransaction();
             $connection->beginTransaction();
         }
 
         // Both replacements read an empty dimension before either one inserts.
         foreach ([[$first, $subjects[0]], [$second, $subjects[1]]] as [$repository, $subject]) {
             $repository->lockSubjectForMutation($subject);
-            self::assertCount(0, $repository->lockAllForSubjectDimension($subject, 'country', false));
+            self::assertCount(0, $repository->lockAllForSubjectDimension($subject, 'country'));
         }
         $second->create(new CreateRuleCommand($subjects[1], 'country', 'EG', RuleEffectEnum::ALLOW));
         $first->create(new CreateRuleCommand($subjects[0], 'country', 'EG', RuleEffectEnum::ALLOW));
@@ -140,6 +188,18 @@ final class RuleReplacementIsolationIntegrationTest extends TestCase
         $this->pdo->commit();
 
         self::assertSame(3, $this->ruleCount());
+    }
+
+    #[Test]
+    public function replacementLeavesTheSessionIsolationUnchanged(): void
+    {
+        $this->management->replaceDimensionRules($this->replacement(['KW' => RuleEffectEnum::ALLOW]));
+
+        $this->pdo->beginTransaction();
+        self::assertCount(2, $this->management->inspectRules(new RuleCriteria($this->subject), new PageRequest())->data);
+        $this->concurrent->createRule(new CreateRuleCommand($this->subject, 'country', 'SA', RuleEffectEnum::ALLOW));
+        self::assertCount(2, $this->management->inspectRules(new RuleCriteria($this->subject), new PageRequest())->data);
+        $this->pdo->commit();
     }
 
     #[Test]
@@ -161,9 +221,15 @@ final class RuleReplacementIsolationIntegrationTest extends TestCase
         }
         fclose($pipes[1]);
         self::assertSame(0, proc_close($process));
+        self::assertTrue($this->pdo->inTransaction());
+        // A live transaction would still show its own DENY of product/2 here.
+        $lost = $this->management->inspectRule(new RuleIdentity('product', '2', 'country', 'EG'));
+        self::assertSame(RuleEffectEnum::ALLOW, $lost->effect);
 
-        // After the Host rolls back, the same connection can start again.
-        $this->pdo->rollBack();
+        // The same connection can start again and repeat all the work.
+        if ($this->pdo->inTransaction()) {
+            $this->pdo->rollBack();
+        }
         $this->management->replaceDimensionRules($this->replacement(['EG' => RuleEffectEnum::ALLOW]));
         self::assertSame(['EG' => 'allow/active'], $this->stored());
     }

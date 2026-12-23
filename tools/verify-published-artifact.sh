@@ -14,6 +14,9 @@ set -euo pipefail
 # version from a fresh Composer root with an isolated home and cache, then
 # proves that Composer installed `dist`, that the tag and every reference point
 # to the qualified commit, and that the installed files equal that archive.
+# The output holds the evidence to retain: the installation settings, the dist
+# and source identity from Composer's metadata, the installed path, and the
+# SHA-256 of every installed file. The temporary root is deleted afterwards.
 # It needs network access. It is not the Consumer Verification Harness.
 
 unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
@@ -55,6 +58,12 @@ tag_sha="$(git ls-remote "$repository" "refs/tags/v$version" "refs/tags/v$versio
 
 printf '{"name": "maatify/eligibility-pav", "type": "project", "config": {"preferred-install": "dist"}}\n' > "$scratch/consumer/composer.json"
 composer --version
+php -r 'echo "PHP ", PHP_VERSION, "\n";'
+printf 'PAV_QUALIFIED_SHA=%s\nPAV_QUALIFIED_ARCHIVE_SHA256=%s\nPAV_TAG_SHA=%s\n' "$sha" "$actual_hash" "$tag_sha"
+printf 'PAV_COMPOSER_JSON=%s\n' "$(cat "$scratch/consumer/composer.json")"
+printf 'PAV_REQUIRE=%s --prefer-dist --no-interaction --no-progress --no-plugins --no-scripts\n' "$package:$version$flag"
+printf 'PAV_PREFERRED_INSTALL=%s\n' "$(composer --working-dir="$scratch/consumer" config preferred-install)"
+printf 'PAV_REPOSITORIES=%s\n' "$(composer --working-dir="$scratch/consumer" config repositories)"
 composer --working-dir="$scratch/consumer" require "$package:$version$flag" \
     --prefer-dist --no-interaction --no-progress --no-plugins --no-scripts
 

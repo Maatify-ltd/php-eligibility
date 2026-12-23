@@ -37,8 +37,11 @@ not a package minimum version.
   that has participated in replacement or cleanup. A replacement/cleanup
   transaction creates the row if needed and locks it before reading or
   mutating Rules. This explicit coordination row protects initially-empty
-  dimensions without relying on gap-lock behavior. It has no Host foreign key
-  and is deleted by the management cleanup operation for that Subject.
+  dimensions without relying on gap-lock behavior. Other Rule commands do not
+  take it, so a replacement also locks the current Rules of the dimension
+  through `uq_maa_eligibility_rules_natural_identity`, which must
+  keep its name. The coordination row has no Host foreign key and is deleted by
+  the management cleanup operation for that Subject.
 - When a Host transaction is already active, the management service uses the transactional
   `SAVEPOINT`, `ROLLBACK TO SAVEPOINT`, and `RELEASE SAVEPOINT` capabilities
   through `maatify/php-persistence`'s `PdoSavepointTransactionRunner` to make each

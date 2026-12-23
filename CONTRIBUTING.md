@@ -186,7 +186,12 @@ Run these commands from a Git checkout. CI runs the same commands in the
   the exact version from Packagist in a fresh, isolated Composer root. It proves
   that Composer installed `dist`, that the tag and the package references point
   to the qualified commit, and that every installed file equals the qualified
-  archive. It needs network access and changes nothing in the repository.
+  archive. It fails when the dist type or URL, a reference, or the installed
+  path is missing or ambiguous. Retain its complete output with the release
+  record: it holds the installation settings, the dist and source identity,
+  the installed path, and the SHA-256 of every installed file. The temporary
+  root is deleted. It needs network access and changes nothing in the
+  repository.
 
 The RC.3 qualification and published artifact verification are recorded in
 [#42](https://github.com/Maatify-ltd/php-eligibility/pull/42) for tag

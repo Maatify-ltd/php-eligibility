@@ -220,12 +220,9 @@ final class InMemoryRuleRepository implements
         $this->lockCount++;
     }
 
-    public function inHostTransaction(): bool
-    {
-        return false;
-    }
+    public function prepareReplacementTransaction(): void {}
 
-    public function lockAllForSubjectDimension(Subject $subject, string $dimensionKey, bool $inHostTransaction): RuleCollection
+    public function lockAllForSubjectDimension(Subject $subject, string $dimensionKey): RuleCollection
     {
         $rules = [];
         foreach ($this->rules as $rule) {
