@@ -44,11 +44,15 @@ sessions without strict SQL mode.
    connection. Any other failure that retires the connection is reported as
    `RuleMutationSettlementException` with the original failure as `previous`.
 5. Keep `replaceDimensionRules()` on domain SQL. Under the Subject coordination
-   lock it reads the current Rules with row locks and writes the desired state
-   in the same transaction. In a Host transaction it locks the whole Subject +
-   dimension range, because an older REPEATABLE READ snapshot can hide newer
-   Rules. In its own transaction it locks only existing rows, so replacements
-   of unrelated Subjects do not deadlock on gap locks.
+   lock it reads the whole Subject + dimension range with a locking read,
+   repeats that read until it returns no additional Rule, and writes the
+   desired state in the same transaction. The read does not use an older
+   REPEATABLE READ snapshot, which can hide newer Rules. When it owns the
+   transaction, it requests READ COMMITTED for that transaction only, which
+   avoids gap locks in this read. A Host transaction, and a session with
+   statement-based binary logging, keep their isolation level. Under
+   REPEATABLE READ the read can take gap locks, so replacements of unrelated
+   Subjects can deadlock. A deadlock is reported as in item 4.
    The shared contract also excludes a runner that sends cleanup after a
    retired connection, which is how the replacement transaction works.
 6. Carry forward from DEC-008 without change: the shared paginator, the

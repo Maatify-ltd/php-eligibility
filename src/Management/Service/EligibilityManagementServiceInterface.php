@@ -125,7 +125,9 @@ interface EligibilityManagementServiceInterface
      *
      * It works on the current committed Rules, also in a Host transaction with
      * an older REPEATABLE READ snapshot. Without a Host transaction, it runs
-     * its own one under READ COMMITTED.
+     * its own one under READ COMMITTED, unless the session uses statement-based
+     * binary logging. That session and a Host transaction keep their isolation
+     * level.
      *
      * @throws \Maatify\Eligibility\Exception\RuleIdentityConflictException When another connection creates a desired Rule first.
      * @throws \Maatify\Eligibility\Exception\RuleConcurrencyConflictException On a lock timeout or deadlock. In a Host transaction, check connectionDiscardRequired() and then transactionRolledBack().

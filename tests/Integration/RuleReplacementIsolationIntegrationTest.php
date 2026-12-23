@@ -206,8 +206,9 @@ final class RuleReplacementIsolationIntegrationTest extends TestCase
     public function aDeadlockInAHostTransactionReportsThatItsWorkIsLost(): void
     {
         $this->concurrent->createRule(new CreateRuleCommand(new Subject('product', '2'), 'country', 'EG', RuleEffectEnum::ALLOW));
+        $earlierWork = new UpdateRuleEffectCommand(new RuleIdentity('product', '2', 'country', 'EG'), RuleEffectEnum::DENY);
         $this->pdo->beginTransaction();
-        $this->management->updateRuleEffect(new UpdateRuleEffectCommand(new RuleIdentity('product', '2', 'country', 'EG'), RuleEffectEnum::DENY));
+        $this->management->updateRuleEffect($earlierWork);
         $process = proc_open([PHP_BINARY, __DIR__ . '/../Support/ConcurrencyWorker.php', 'cross-rule-deadlock'], [1 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);
         self::assertSame("LOCKED\n", fgets($pipes[1]));
@@ -221,17 +222,25 @@ final class RuleReplacementIsolationIntegrationTest extends TestCase
         }
         fclose($pipes[1]);
         self::assertSame(0, proc_close($process));
-        self::assertTrue($this->pdo->inTransaction());
-        // A live transaction would still show its own DENY of product/2 here.
-        $lost = $this->management->inspectRule(new RuleIdentity('product', '2', 'country', 'EG'));
-        self::assertSame(RuleEffectEnum::ALLOW, $lost->effect);
 
-        // The same connection can start again and repeat all the work.
-        if ($this->pdo->inTransaction()) {
-            $this->pdo->rollBack();
-        }
+        // Only the other connection is used here. A live Host transaction would
+        // still lock product/2 after its DENY, and NOWAIT would fail.
+        $statement = $this->other->query(
+            "SELECT `effect` FROM `maa_eligibility_rules` WHERE `subject_type` = 'product' AND `subject_id` = '2' "
+            . "AND `dimension_key` = 'country' AND `dimension_value` = 'EG' FOR UPDATE NOWAIT",
+        );
+        self::assertInstanceOf(PDOStatement::class, $statement);
+        self::assertSame('allow', $statement->fetchColumn());
+
+        // The Host settles PDO before any other statement, then repeats all its work.
+        self::assertTrue($this->pdo->inTransaction());
+        $this->pdo->rollBack();
+        $this->pdo->beginTransaction();
+        $this->management->updateRuleEffect($earlierWork);
         $this->management->replaceDimensionRules($this->replacement(['EG' => RuleEffectEnum::ALLOW]));
+        $this->pdo->commit();
         self::assertSame(['EG' => 'allow/active'], $this->stored());
+        self::assertSame(RuleEffectEnum::DENY, $this->concurrent->inspectRule($earlierWork->identity)->effect);
     }
 
     /** @param array<string, RuleEffectEnum> $rules */

@@ -636,7 +636,7 @@ creates an operation-local savepoint, releases it on success, and rolls back to
 it on failure. It never commits or fully rolls back the Host transaction.
 
 A `replaceDimensionRules()` call that owns its transaction runs it under READ
-COMMITTED, so that replacements of unrelated Subjects do not block each other.
+COMMITTED, which avoids gap locks between replacements of unrelated Subjects.
 This applies to that transaction only. A session that uses statement-based
 binary logging and a Host transaction keep their own isolation level. The
 result is the same, but under REPEATABLE READ a concurrent change is more likely
