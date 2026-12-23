@@ -88,10 +88,22 @@ trait PdoRuleHydrationTrait
                 $row[$column] = $value;
             }
 
-            $rows[] = $row;
+            $rows[] = self::lowerCaseColumns($row);
         }
 
         return $rows;
+    }
+
+    /**
+     * Restores the column names that the package queries use, because the Host
+     * can change their case with PDO::ATTR_CASE.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private static function lowerCaseColumns(array $row): array
+    {
+        return array_change_key_case($row, CASE_LOWER);
     }
 
     /** @param array<string, mixed> $row */
