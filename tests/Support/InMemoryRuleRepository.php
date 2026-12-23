@@ -220,7 +220,9 @@ final class InMemoryRuleRepository implements
         $this->lockCount++;
     }
 
-    public function findAllForSubjectDimension(Subject $subject, string $dimensionKey): RuleCollection
+    public function prepareReplacementTransaction(): void {}
+
+    public function lockAllForSubjectDimension(Subject $subject, string $dimensionKey): RuleCollection
     {
         $rules = [];
         foreach ($this->rules as $rule) {
@@ -235,17 +237,12 @@ final class InMemoryRuleRepository implements
         return new RuleCollection(...$rules);
     }
 
-    public function writeLockedRuleState(RuleIdentity $identity, ?RuleEffectEnum $effect, RuleLifecycleEnum $lifecycle): bool
+    public function writeLockedRuleState(RuleIdentity $identity, ?RuleEffectEnum $effect, RuleLifecycleEnum $lifecycle): void
     {
         $key = $this->identityKey($identity);
-        $rule = $this->rules[$key] ?? null;
-        if ($rule === null) {
-            return false;
-        }
+        $rule = $this->rules[$key] ?? throw new \LogicException('Replacement wrote a Rule that it did not read.');
 
         $this->rules[$key] = ($effect === null ? $rule : $rule->withEffect($effect))->withLifecycle($lifecycle);
-
-        return true;
     }
 
     public function deleteSubjectCoordination(Subject $subject): void {}

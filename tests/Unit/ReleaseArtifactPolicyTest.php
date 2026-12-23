@@ -13,6 +13,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 
+use function Maatify\Eligibility\Tools\releaseArtifactConstraintRequiresPreRelease;
 use function Maatify\Eligibility\Tools\releaseArtifactManifestViolations;
 use function Maatify\Eligibility\Tools\releaseArtifactPresentationViolations;
 use function Maatify\Eligibility\Tools\releaseArtifactTarget;
@@ -157,5 +158,23 @@ final class ReleaseArtifactPolicyTest extends TestCase
         }
 
         self::assertNotFalse(file_put_contents($file, $contents));
+    }
+
+    #[Test]
+    #[DataProvider('dependencyConstraints')]
+    public function recognizesPreReleaseConstraintsWithAndWithoutASeparator(string $constraint, bool $expected): void
+    {
+        self::assertSame($expected, releaseArtifactConstraintRequiresPreRelease($constraint));
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function dependencyConstraints(): iterable
+    {
+        foreach (['1.0.0-RC1', '1.0.0RC1', '1.0.0beta2', '1.0.0.alpha3', '^1.0@dev', 'dev-main', '^1.0 || 2.0.0RC1'] as $constraint) {
+            yield $constraint => [$constraint, true];
+        }
+        foreach (['^1.2', '>=8.4 <9.0', '1.2.3 - 1.4', '~1.2.3', '*'] as $constraint) {
+            yield $constraint => [$constraint, false];
+        }
     }
 }

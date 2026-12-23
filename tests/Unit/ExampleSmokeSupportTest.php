@@ -23,8 +23,8 @@ require_once __DIR__ . '/../../tools/smoke-examples-support.php';
  * Database- and network-independent checks of the example smoke helpers:
  * discovery, child-process output and its failed waits or reads, per-example
  * failures, follow-up steps after a failure, cleanup of the isolated root, and
- * the final outcome. Failed waits, reads, and removals are injected, so no
- * check depends on the privileges of the user running the suite.
+ * the final outcome. Failed waits and reads are injected. The check of a tree
+ * that cannot be deleted uses directory permissions and is skipped for root.
  */
 final class ExampleSmokeSupportTest extends TestCase
 {
@@ -92,6 +92,10 @@ final class ExampleSmokeSupportTest extends TestCase
     #[Test]
     public function removalReportsATreeItCouldNotDelete(): void
     {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            self::markTestSkipped('Directory permissions do not restrict root.');
+        }
+
         $locked = $this->workspace . '/locked';
         self::assertTrue(mkdir($locked));
         self::assertNotFalse(file_put_contents($locked . '/kept.txt', "kept\n"));
@@ -149,7 +153,7 @@ final class ExampleSmokeSupportTest extends TestCase
         $started = microtime(true);
         $pidFile = $this->workspace . '/child.pid';
         $wait = static function (array $streams) use ($pidFile): false {
-            for ($attempt = 0; $attempt < 100 && !is_file($pidFile); $attempt++) {
+            for ($attempt = 0; $attempt < 100 && (!is_file($pidFile) || file_get_contents($pidFile) === ''); $attempt++) {
                 usleep(50000);
             }
 

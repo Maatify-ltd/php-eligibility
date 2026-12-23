@@ -19,4 +19,4 @@ try {
     );
 }
 
-echo "Known package failures use EligibilityExceptionInterface; unknown PDOException/Throwable values are propagated unchanged.\n";
+echo "Known package failures use EligibilityExceptionInterface; unknown PDOException/Throwable values are propagated unchanged, except when a Rule command must report that its connection has to be discarded.\n";

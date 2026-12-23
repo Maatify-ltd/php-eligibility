@@ -30,8 +30,8 @@ sessions without strict SQL mode.
 
 ## Decision
 
-1. Require `maatify/php-persistence ^1.2`. Keep `stable` minimum stability and
-   the PHP range in DEC-007.
+1. Require `maatify/php-persistence ^1.2` and keep `stable` minimum stability.
+   This decision does not set the PHP range, which the Composer manifest owns.
 2. Run the three single-Rule commands through
    `PdoSafeMatchedMutationAttempt::runByIdentity()` with the four binary
    identity columns, created by `withGuardedNonStrict()`.
@@ -43,9 +43,16 @@ sessions without strict SQL mode.
    `connectionDiscardRequired()` when the shared receipt retires the
    connection. Any other failure that retires the connection is reported as
    `RuleMutationSettlementException` with the original failure as `previous`.
-5. Keep `replaceDimensionRules()` on domain SQL. It reads each Rule under the
-   Subject coordination lock and writes the desired state in the same
-   transaction. Cleanup takes the same lock, so the create race does not apply.
+5. Keep `replaceDimensionRules()` on domain SQL. Under the Subject coordination
+   lock it reads the whole Subject + dimension range with a locking read,
+   repeats that read until it returns no additional Rule, and writes the
+   desired state in the same transaction. The read does not use an older
+   REPEATABLE READ snapshot, which can hide newer Rules. When it owns the
+   transaction, it requests READ COMMITTED for that transaction only, which
+   avoids gap locks in this read. A Host transaction, and a session with
+   statement-based binary logging, keep their isolation level. Under
+   REPEATABLE READ the read can take gap locks, so replacements of unrelated
+   Subjects can deadlock. A deadlock is reported as in item 4.
    The shared contract also excludes a runner that sends cleanup after a
    retired connection, which is how the replacement transaction works.
 6. Carry forward from DEC-008 without change: the shared paginator, the

@@ -57,6 +57,7 @@ try {
         'create' => create($repository, $arguments),
         'hold-replace' => holdReplace($pdo, $repository, $transactionRunner, $arguments),
         'replace' => replace($pdo, $repository, $transactionRunner, $arguments),
+        'replace-under' => replaceUnder($pdo, $arguments),
         'replace-lock-timeout' => replaceWithShortLockTimeout($pdo, $repository, $transactionRunner, $arguments),
         'cross-lock-deadlock' => crossLockDeadlock($pdo, $arguments),
         'create-before-statement' => createBeforeStatement($repository, $arguments),
@@ -152,6 +153,31 @@ function replace(
     ))->replaceDimensionRules(
         replacementCommand($arguments),
     );
+    writeLine('DONE');
+}
+
+/**
+ * Replaces through the public service at the given session isolation, inside a
+ * Host transaction when the last argument is `host`.
+ *
+ * @param list<string> $arguments
+ */
+function replaceUnder(PDO $pdo, array $arguments): void
+{
+    $owner = array_pop($arguments);
+    $isolation = array_pop($arguments);
+    if (!in_array($isolation, ['REPEATABLE READ', 'READ COMMITTED'], true) || !in_array($owner, ['package', 'host'], true)) {
+        throw new InvalidArgumentException('Unknown isolation level or transaction owner.');
+    }
+
+    $pdo->exec('SET SESSION TRANSACTION ISOLATION LEVEL ' . $isolation);
+    if ($owner === 'host') {
+        $pdo->beginTransaction();
+    }
+    (new PdoEligibilityRuntimeFactory($pdo))->createManagementService()->replaceDimensionRules(replacementCommand($arguments));
+    if ($owner === 'host') {
+        $pdo->commit();
+    }
     writeLine('DONE');
 }
 

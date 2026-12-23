@@ -380,15 +380,15 @@ function releaseArtifactSecurityViolations(array $target, string $root): array
  * Textual policy guard for pre-release patterns in a Composer constraint.
  *
  * True when the constraint contains a `@dev`, `@alpha`, `@beta`, or `@RC`
- * stability flag, a version with a `-dev`, `-alpha`, `-beta`, `-rc`, `-a`, or
- * `-b` suffix, or a `dev-` branch name, anywhere in the string, including one
+ * stability flag, a version with a `dev`, `alpha`, `beta`, `rc`, `a`, or `b`
+ * suffix with or without a separator (`1.0.0-RC1`, `1.0.0RC1`), or a `dev-` branch name, anywhere in the string, including one
  * alternative of an `||` constraint. It does not run the Composer resolver
  * and does not prove whether the constraint resolves with default stability;
  * tools/simulate-candidate-install.sh provides that resolution evidence.
  */
 function releaseArtifactConstraintRequiresPreRelease(string $constraint): bool
 {
-    return preg_match('/@(?:dev|alpha|beta|rc)\b|-(?:dev|alpha|beta|rc|a|b)[0-9.]*\b|\bdev-/i', $constraint) === 1;
+    return preg_match('/@(?:dev|alpha|beta|rc)\b|(?:-|(?<=[0-9])[._+]?)(?:dev|alpha|beta|rc|a|b)[0-9.]*\b|\bdev-/i', $constraint) === 1;
 }
 
 /**

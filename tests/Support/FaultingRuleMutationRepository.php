@@ -73,14 +73,19 @@ final class FaultingRuleMutationRepository implements RuleCommandRepositoryInter
         $this->repository->lockSubjectForMutation($subject);
     }
 
-    public function findAllForSubjectDimension(Subject $subject, string $dimensionKey): RuleCollection
+    public function prepareReplacementTransaction(): void
     {
-        return $this->repository->findAllForSubjectDimension($subject, $dimensionKey);
+        $this->repository->prepareReplacementTransaction();
     }
 
-    public function writeLockedRuleState(RuleIdentity $identity, ?RuleEffectEnum $effect, RuleLifecycleEnum $lifecycle): bool
+    public function lockAllForSubjectDimension(Subject $subject, string $dimensionKey): RuleCollection
     {
-        return $this->repository->writeLockedRuleState($identity, $effect, $lifecycle);
+        return $this->repository->lockAllForSubjectDimension($subject, $dimensionKey);
+    }
+
+    public function writeLockedRuleState(RuleIdentity $identity, ?RuleEffectEnum $effect, RuleLifecycleEnum $lifecycle): void
+    {
+        $this->repository->writeLockedRuleState($identity, $effect, $lifecycle);
     }
 
     public function deleteSubjectCoordination(Subject $subject): void

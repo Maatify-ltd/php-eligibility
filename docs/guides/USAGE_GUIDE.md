@@ -84,7 +84,21 @@ page migration described below before updating your installed dependencies.
 5. When one of these commands raises `RuleConcurrencyConflictException` with
    `connectionDiscardRequired()` true, or `RuleMutationSettlementException`,
    discard the PDO connection. Read the stored Rule on a new connection before
-   you decide to retry.
+   you decide to retry. Do not run these commands inside a transaction runner
+   that sends a rollback on its own, because it would use the discarded
+   connection.
+6. When any Management operation in a Host transaction raises
+   `RuleConcurrencyConflictException` with `transactionRolledBack()` true, the
+   database has already undone the whole transaction. Repeat all of its work,
+   not only the failed command. Check `connectionDiscardRequired()` first:
+   - If it is true, step 5 applies. Send nothing else on that connection, not
+     even `rollBack()`, and repeat the work on a new connection.
+   - If it is false, you can keep the connection. If `inTransaction()` still
+     returns true, call `rollBack()` before any other statement.
+7. If you decorate `RuleCommandRepositoryInterface`, for example to audit or
+   invalidate a cache, note that `replaceDimensionRules()` no longer calls its
+   `updateEffect()`, `deactivate()`, or `reactivate()` methods. Decorate
+   `EligibilityManagementServiceInterface` instead.
 
 Keep the published RC.3 dependency constraints if you continue to use that release.
 
@@ -159,7 +173,8 @@ The Host must:
     mapping as a thrown PDO failure.
   - `updateRuleEffect()`, `deactivateRule()`, and `reactivateRule()` raise the
     shared `MatchedMutationExecutionException`, which carries the SQLSTATE and
-    driver code when available, with the same typed-conflict mapping.
+    driver code when available, with the same typed-conflict mapping. A lost
+    connection raises `RuleMutationSettlementException` in every error mode.
   - `inspectRules()` and `inspectActiveDimensionKeys()` raise the shared
     `PaginationExecutionException`.
   - In `replaceDimensionRules()` and `cleanupSubject()`, a failed transaction
@@ -620,6 +635,13 @@ a Host transaction is already active on the same PDO connection, the runner
 creates an operation-local savepoint, releases it on success, and rolls back to
 it on failure. It never commits or fully rolls back the Host transaction.
 
+A `replaceDimensionRules()` call that owns its transaction runs it under READ
+COMMITTED, which avoids gap locks between replacements of unrelated Subjects.
+This applies to that transaction only. A session that uses statement-based
+binary logging and a Host transaction keep their own isolation level. The
+result is the same, but under REPEATABLE READ a concurrent change is more likely
+to end in a typed `RuleConcurrencyConflictException`.
+
 The Host must commit or roll back its outer transaction. A failed operation is
 propagated; the package does not swallow the original Throwable. The
 [`replace-dimension-rules.php`](../../examples/replace-dimension-rules.php)
@@ -640,7 +662,10 @@ Package-defined failures implement
 - `RuleConcurrencyConflictException` — a documented exact MySQL/MariaDB driver
   error number `1205` or `1213` at the package-owned PDO command/mutation
   boundary. The original failure is preserved as `previous`. When
-  `connectionDiscardRequired()` is true, stop using the PDO connection. This does
+  `connectionDiscardRequired()` is true, send nothing else on the PDO
+  connection, not even `rollBack()`. When `transactionRolledBack()` is true, a
+  deadlock undid the whole transaction, and all of its work must be repeated.
+  Both can be true after an effect or lifecycle command. This does
   not classify arbitrary concurrency or driver failures; generic SQLSTATE
   values such as `HY000` or `40001` alone are not evidence, and the PDO
   boundary does not blanket-wrap `PDOException` or `Throwable`.

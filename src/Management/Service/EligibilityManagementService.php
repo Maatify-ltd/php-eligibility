@@ -150,10 +150,11 @@ final class EligibilityManagementService implements EligibilityManagementService
      */
     public function replaceDimensionRules(ReplaceDimensionRulesCommand $command): void
     {
+        $this->mutationSupport->prepareReplacementTransaction();
         $this->transactionRunner->run(function () use ($command): void {
             $this->mutationSupport->lockSubjectForMutation($command->subject);
 
-            $existingRules = $this->mutationSupport->findAllForSubjectDimension(
+            $existingRules = $this->mutationSupport->lockAllForSubjectDimension(
                 $command->subject,
                 $command->dimensionKey,
             );
@@ -184,13 +185,10 @@ final class EligibilityManagementService implements EligibilityManagementService
                     $existingRule->effect !== $desiredRule->effect
                     || $existingRule->lifecycle === RuleLifecycleEnum::INACTIVE
                 ) {
-                    $this->assertMutationSucceeded(
-                        $this->mutationSupport->writeLockedRuleState(
-                            $existingRule->naturalIdentity(),
-                            $desiredRule->effect,
-                            RuleLifecycleEnum::ACTIVE,
-                        ),
+                    $this->mutationSupport->writeLockedRuleState(
                         $existingRule->naturalIdentity(),
+                        $desiredRule->effect,
+                        RuleLifecycleEnum::ACTIVE,
                     );
                 }
             }
@@ -200,13 +198,10 @@ final class EligibilityManagementService implements EligibilityManagementService
                     $existingRule->lifecycle === RuleLifecycleEnum::ACTIVE
                     && !isset($desiredValues[$this->stringKey($existingRule->dimensionValue)])
                 ) {
-                    $this->assertMutationSucceeded(
-                        $this->mutationSupport->writeLockedRuleState(
-                            $existingRule->naturalIdentity(),
-                            null,
-                            RuleLifecycleEnum::INACTIVE,
-                        ),
+                    $this->mutationSupport->writeLockedRuleState(
                         $existingRule->naturalIdentity(),
+                        null,
+                        RuleLifecycleEnum::INACTIVE,
                     );
                 }
             }

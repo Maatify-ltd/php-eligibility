@@ -86,7 +86,8 @@ for the documentation shipped with the published RC.3 release.
   locking; no Host foreign keys or joins.
 - Typed package exceptions on the shared `maatify/exceptions` hierarchy,
   including classification of malformed persisted Rule state, with unknown
-  external throwables propagated unchanged.
+  external throwables propagated unchanged unless a Rule command must report
+  that its connection has to be discarded.
 
 ## Requirements
 
@@ -260,7 +261,8 @@ Public surface (see the
   `InvalidPersistedRuleStateException`
   (backed by the shared `maatify/exceptions` hierarchy). Unknown/external
   storage failures (for example an unclassified `PDOException`) propagate
-  unchanged rather than being forced into the Eligibility marker.
+  unchanged, except when an effect or lifecycle command must report
+  `RuleMutationSettlementException`.
 
 ## Host responsibilities
 
@@ -268,6 +270,9 @@ Apply the schema before creating the runtime. The Host owns access control,
 tenant isolation, PDO configuration, and any outer transaction. See the
 [Package Reference](ELIGIBILITY_PACKAGE_REFERENCE.md) for rule evaluation,
 transaction participation, and the typed errors returned by the package.
+The effect and lifecycle commands refuse some connections, such as persistent
+ones, `PDO` subclasses, and SERIALIZABLE sessions. See the
+[connection conditions](ELIGIBILITY_PACKAGE_REFERENCE.md#single-rule-command-connections).
 
 ## Documentation
 
@@ -313,7 +318,7 @@ Eligibility-owned.
 - PHPStan **level max**, zero errors, no baseline and no suppressions.
 - Unit, Golden (60 canonical acceptance scenarios with an executable evidence
   map), real-MySQL Integration, and concurrency/invariant suites.
-- Real-service Integration is run on both supported PHP minors with a repeated
+- Real-service Integration is run on every verified PHP minor with a repeated
   run for cleanup/repeatability evidence; there is no SQLite or mock substitute.
 - Consumer Verification Harness: two clean external-consumer runs using
   production autoload, public contracts, and the real persistence boundary.

@@ -85,22 +85,59 @@ interface EligibilityManagementServiceInterface
      */
     public function inspectRuleLifecycleSummary(RuleLifecycleSummaryCriteria $criteria): RuleLifecycleSummaryDTO;
 
-    /** @throws \Maatify\Eligibility\Exception\RuleNotFoundException */
+    /**
+     * Changes the effect of one Rule and keeps its lifecycle.
+     *
+     * Do not call it inside a transaction runner that sends a rollback after
+     * the connection had to be discarded.
+     *
+     * @throws \Maatify\Eligibility\Exception\RuleNotFoundException When the Rule does not exist.
+     * @throws \Maatify\Eligibility\Exception\RuleConcurrencyConflictException On a lock timeout or deadlock.
+     * @throws \Maatify\Eligibility\Exception\RuleMutationSettlementException When the state of the connection cannot be confirmed.
+     * @throws \Maatify\PhpPersistence\Transaction\Exception\InvalidTransactionConfigurationException When the connection does not meet the documented conditions.
+     */
     public function updateRuleEffect(UpdateRuleEffectCommand $command): void;
 
-    /** @throws \Maatify\Eligibility\Exception\RuleNotFoundException */
+    /**
+     * Makes one Rule inactive. The conditions of {@see updateRuleEffect()} apply.
+     *
+     * @throws \Maatify\Eligibility\Exception\RuleNotFoundException When the Rule does not exist.
+     * @throws \Maatify\Eligibility\Exception\RuleConcurrencyConflictException On a lock timeout or deadlock.
+     * @throws \Maatify\Eligibility\Exception\RuleMutationSettlementException When the state of the connection cannot be confirmed.
+     * @throws \Maatify\PhpPersistence\Transaction\Exception\InvalidTransactionConfigurationException When the connection does not meet the documented conditions.
+     */
     public function deactivateRule(DeactivateRuleCommand $command): void;
 
-    /** @throws \Maatify\Eligibility\Exception\RuleNotFoundException */
+    /**
+     * Makes one Rule active again. The conditions of {@see updateRuleEffect()} apply.
+     *
+     * @throws \Maatify\Eligibility\Exception\RuleNotFoundException When the Rule does not exist.
+     * @throws \Maatify\Eligibility\Exception\RuleConcurrencyConflictException On a lock timeout or deadlock.
+     * @throws \Maatify\Eligibility\Exception\RuleMutationSettlementException When the state of the connection cannot be confirmed.
+     * @throws \Maatify\PhpPersistence\Transaction\Exception\InvalidTransactionConfigurationException When the connection does not meet the documented conditions.
+     */
     public function reactivateRule(ReactivateRuleCommand $command): void;
 
     /**
      * Atomically makes one Subject + dimension match the desired active Rule set.
      * Existing identities are updated/reactivated, omitted active identities are
      * deactivated, and unrelated dimensions remain untouched.
+     *
+     * It works on the current committed Rules, also in a Host transaction with
+     * an older REPEATABLE READ snapshot. Without a Host transaction, it runs
+     * its own one under READ COMMITTED, unless the session uses statement-based
+     * binary logging. That session and a Host transaction keep their isolation
+     * level.
+     *
+     * @throws \Maatify\Eligibility\Exception\RuleIdentityConflictException When another connection creates a desired Rule first.
+     * @throws \Maatify\Eligibility\Exception\RuleConcurrencyConflictException On a lock timeout or deadlock. In a Host transaction, check connectionDiscardRequired() and then transactionRolledBack().
      */
     public function replaceDimensionRules(ReplaceDimensionRulesCommand $command): void;
 
-    /** Removes all Rules and package-owned coordination metadata for the Subject atomically. */
+    /**
+     * Removes all Rules and package-owned coordination metadata for the Subject atomically.
+     *
+     * @throws \Maatify\Eligibility\Exception\RuleConcurrencyConflictException On a lock timeout or deadlock. In a Host transaction, check connectionDiscardRequired() and then transactionRolledBack().
+     */
     public function cleanupSubject(CleanupSubjectCommand $command): void;
 }

@@ -83,8 +83,8 @@ final class RuleMatchedMutationIntegrationTest extends TestCase
         if ($position === 1) {
             self::assertTrue($matched, 'A Rule created before the command must be matched.');
         }
-        if ($matched) {
-            self::assertNotNull($stored);
+        self::assertSame($stored !== null, $matched, 'The outcome must agree with the stored Rule.');
+        if ($stored !== null) {
             self::assertSame($expected, $this->stored($identity)[$column], 'The command reported success without changing the Rule.');
         }
     }
@@ -205,6 +205,7 @@ final class RuleMatchedMutationIntegrationTest extends TestCase
         } catch (RuleConcurrencyConflictException $conflict) {
             self::assertNotNull($conflict->getPrevious());
             self::assertFalse($conflict->connectionDiscardRequired());
+            self::assertFalse($conflict->transactionRolledBack());
         }
 
         fwrite($worker['input'], "GO\n");
@@ -239,6 +240,7 @@ final class RuleMatchedMutationIntegrationTest extends TestCase
             self::assertInstanceOf(PDOException::class, $previous);
             self::assertSame(1213, $previous->errorInfo[1] ?? null);
             self::assertTrue($conflict->connectionDiscardRequired());
+            self::assertTrue($conflict->transactionRolledBack());
         }
         $this->closeWorker($worker);
 
@@ -273,6 +275,26 @@ final class RuleMatchedMutationIntegrationTest extends TestCase
         }
         $this->closeWorker($worker);
         self::assertSame('allow', $this->stored($identity)['effect']);
+    }
+
+    #[Test]
+    public function aConnectionLostBeforeTheCommandIsReportedTheSameWay(): void
+    {
+        $identity = $this->createRule('1');
+        $statement = $this->pdo->query('SELECT CONNECTION_ID()');
+        self::assertInstanceOf(PDOStatement::class, $statement);
+        $connection = $statement->fetchColumn();
+        self::assertIsInt($connection);
+        $statement->closeCursor();
+        $this->observer->exec('KILL ' . $connection);
+
+        try {
+            (new PdoRuleCommandRepository($this->pdo))->deactivate(new DeactivateRuleCommand($identity));
+            self::fail('Expected the lost connection to be reported.');
+        } catch (RuleMutationSettlementException $failure) {
+            self::assertInstanceOf(PDOException::class, $failure->getPrevious());
+        }
+        self::assertSame('active', $this->stored($identity)['lifecycle']);
     }
 
     #[Test]
