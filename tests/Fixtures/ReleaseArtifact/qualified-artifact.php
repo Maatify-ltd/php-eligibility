@@ -224,7 +224,7 @@ return [
             'autoload' => ['psr-4' => ['Example\\' => 'src/']],
             'require' => [
                 'maatify/php-persistence' => '^1.0',
-                'php' => '>=8.4.27 <8.5.0 || >=8.5.12 <8.6.0',
+                'php' => '^8.4',
             ],
             'archive' => ['exclude' => ['/.git']],
             'minimum-stability' => 'stable',

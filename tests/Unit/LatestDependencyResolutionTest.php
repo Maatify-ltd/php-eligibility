@@ -18,7 +18,7 @@ use SplFileInfo;
  */
 final class LatestDependencyResolutionTest extends TestCase
 {
-    private const MANIFEST = '{"name": "fixture/package", "config": {"sort-packages": true, "platform": {"php": "8.4.27"}}}';
+    private const MANIFEST = '{"name": "fixture/package", "config": {"sort-packages": true, "platform": {"php": "8.4.0"}}}';
 
     private string $root;
 
@@ -59,17 +59,17 @@ final class LatestDependencyResolutionTest extends TestCase
         self::assertStringContainsString('RESOLVED dev vendor/tool 3.0.0', $output);
         $resolved = (string) file_get_contents($this->root . '/resolved-manifest');
         self::assertStringContainsString('sort-packages', $resolved);
-        self::assertStringNotContainsString('8.4.27', $resolved);
+        self::assertStringNotContainsString('8.4.0', $resolved);
         $this->assertWorkspaceUnchanged();
     }
 
     #[Test]
     public function rejectsAGraphResolvedOnAnEmulatedPlatform(): void
     {
-        [$exitCode, $output] = $this->resolve('{"packages": [], "packages-dev": [], "platform-overrides": {"php": "8.4.27"}}');
+        [$exitCode, $output] = $this->resolve('{"packages": [], "packages-dev": [], "platform-overrides": {"php": "8.4.0"}}');
 
         self::assertSame(1, $exitCode, $output);
-        self::assertStringContainsString('uses an emulated platform: {"php":"8.4.27"}', $output);
+        self::assertStringContainsString('uses an emulated platform: {"php":"8.4.0"}', $output);
         self::assertStringNotContainsString('LATEST_RESOLUTION_PHP', $output);
         $this->assertWorkspaceUnchanged();
     }
